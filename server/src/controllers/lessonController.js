@@ -487,3 +487,13 @@ export async function linkLearnerUser(req, res) {
   const populated = await Learner.findById(learner._id).populate('user', 'name email');
   res.json(populated);
 }
+
+export async function toggleLearnerFee(req, res) {
+  const learner = await Learner.findById(req.params.id);
+  if (!learner) throw httpError(404, 'Learner not found');
+  learner.feePaid =
+    typeof req.body?.feePaid === 'boolean' ? req.body.feePaid : !learner.feePaid;
+  await learner.save();
+  const populated = await Learner.findById(learner._id).populate('user', 'name email');
+  res.json(populated);
+}

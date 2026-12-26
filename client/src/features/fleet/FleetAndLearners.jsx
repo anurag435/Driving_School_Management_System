@@ -8,6 +8,8 @@ const EMPTY_VEHICLE = {
   transmission: 'manual',
 };
 
+const formatInr = (amount) => `₹${Number(amount || 0).toLocaleString('en-IN')}`;
+
 export default function FleetAndLearners({ onChanged }) {
   const [vehicles, setVehicles] = useState([]);
   const [learners, setLearners] = useState([]);
@@ -73,6 +75,17 @@ export default function FleetAndLearners({ onChanged }) {
     }
   };
 
+  const toggleFee = async (l) => {
+    setError('');
+    try {
+      await api.patch(`/lessons/learners/${l._id}/fee`, { feePaid: !l.feePaid });
+      flash(`Fee for ${l.name} marked ${l.feePaid ? 'pending' : 'paid'}.`);
+      load();
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   const linkAccount = async (learnerId) => {
     const userId = selectedUserByLearner[learnerId];
     if (!userId) return;
@@ -99,8 +112,39 @@ export default function FleetAndLearners({ onChanged }) {
     }
   };
 
+  const activeVehicles = vehicles.filter((v) => v.active).length;
+  const collectedRevenue = learners.filter((l) => l.feePaid).reduce((sum, l) => sum + (l.fee || 0), 0);
+  const pendingRevenue = learners.filter((l) => !l.feePaid).reduce((sum, l) => sum + (l.fee || 0), 0);
+
   return (
     <div className="space-y-6">
+      {/* Revenue & Fleet Summary */}
+      <div className="grid gap-4 sm:grid-cols-4">
+        <div className="card border-t-4 border-t-eggplant-700 hover:-translate-y-0.5">
+          <p className="text-sm font-medium text-slate-500">Enrolled learners</p>
+          <p className="mt-1 text-3xl font-extrabold text-eggplant-900">{learners.length}</p>
+        </div>
+        <div className="card border-t-4 border-t-eggplant-500 hover:-translate-y-0.5">
+          <p className="text-sm font-medium text-slate-500">Active fleet</p>
+          <p className="mt-1 text-3xl font-extrabold text-eggplant-900">
+            {activeVehicles}
+            <span className="ml-1 text-base font-medium text-slate-400">/ {vehicles.length}</span>
+          </p>
+        </div>
+        <div className="card border-t-4 border-t-emerald-500 hover:-translate-y-0.5">
+          <p className="text-sm font-medium text-slate-500">Fees collected</p>
+          <p className="mt-1 text-3xl font-extrabold text-emerald-700">
+            {formatInr(collectedRevenue)}
+          </p>
+        </div>
+        <div className="card border-t-4 border-t-amber-500 hover:-translate-y-0.5">
+          <p className="text-sm font-medium text-slate-500">Fees pending</p>
+          <p className="mt-1 text-3xl font-extrabold text-amber-700">
+            {formatInr(pendingRevenue)}
+          </p>
+        </div>
+      </div>
+
       {error && (
         <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {error}
@@ -214,11 +258,27 @@ export default function FleetAndLearners({ onChanged }) {
                   className="flex flex-col justify-between rounded-xl border border-eggplant-100 bg-eggplant-50/30 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-eggplant-300 hover:bg-white hover:shadow-md"
                 >
                   <div>
-                    <p className="font-bold text-eggplant-900">{l.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {l.phone} · {l.course}
-                    </p>
-                    <p className="mt-0.5 text-xs text-eggplant-700">{l.pickupAddress || 'Pune'}</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-eggplant-900">{l.name}</p>
+                        <p className="text-xs text-slate-500">
+                          {l.phone} · {l.course}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        title="Click to toggle fee payment status"
+                        onClick={() => toggleFee(l)}
+                        className={`cursor-pointer whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                          l.feePaid
+                            ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100'
+                            : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100'
+                        }`}
+                      >
+                        {formatInr(l.fee)} · {l.feePaid ? 'Paid' : 'Pending'}
+                      </button>
+                    </div>
+                    <p className="mt-1 text-xs text-eggplant-700">{l.pickupAddress || 'Pune'}</p>
                     <div className="mt-3">
                       <div className="mb-1 flex justify-between text-xs font-medium text-slate-600">
                         <span>Used: {l.lessonsUsed}</span>

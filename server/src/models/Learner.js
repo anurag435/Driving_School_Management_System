@@ -9,6 +9,7 @@ const learnerSchema = new mongoose.Schema(
     phone: String,
     course: String,
     fee: Number,
+    feePaid: { type: Boolean, default: false },
     lessonsTotal: Number,
     lessonsUsed: { type: Number, default: 0 },
     hasLearnerLicence: Boolean,

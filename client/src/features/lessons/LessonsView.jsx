@@ -86,6 +86,7 @@ export default function LessonsView({ refreshKey = 0 }) {
   const [meta, setMeta] = useState({ instructors: [], vehicles: [], learner: null, learners: [] });
   const [lessons, setLessons] = useState([]);
   const [filterStatus, setFilterStatus] = useState('all');
+  const [filterDate, setFilterDate] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -287,8 +288,18 @@ export default function LessonsView({ refreshKey = 0 }) {
     }
   };
 
-  const shownLessons =
-    filterStatus === 'all' ? lessons : lessons.filter((l) => l.status === filterStatus);
+  const shownLessons = lessons.filter((l) => {
+    if (filterStatus !== 'all' && l.status !== filterStatus) return false;
+    if (filterDate) {
+      const istMs = new Date(l.startAt).getTime() + 5.5 * 60 * 60 * 1000;
+      const d = new Date(istMs);
+      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+        d.getUTCDate()
+      ).padStart(2, '0')}`;
+      if (key !== filterDate) return false;
+    }
+    return true;
+  });
 
   const counts = {
     booked: lessons.filter((l) => l.status === 'booked').length,
@@ -502,7 +513,23 @@ export default function LessonsView({ refreshKey = 0 }) {
             <h2 className="text-lg font-bold text-eggplant-900">
               {isInstructor ? 'My assigned schedule' : isLearner ? 'My lessons' : 'All lessons'}
             </h2>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="date"
+                aria-label="Filter lessons by date"
+                className="rounded-lg border border-eggplant-200 bg-white px-2.5 py-1 text-xs text-eggplant-900 outline-none transition hover:border-eggplant-400 focus:border-eggplant-600"
+                value={filterDate}
+                onChange={(e) => setFilterDate(e.target.value)}
+              />
+              {filterDate && (
+                <button
+                  type="button"
+                  onClick={() => setFilterDate('')}
+                  className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-eggplant-50 hover:text-eggplant-800"
+                >
+                  Clear
+                </button>
+              )}
               {['all', 'booked', 'completed', 'cancelled'].map((s) => (
                 <button
                   key={s}

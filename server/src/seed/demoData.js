@@ -13,16 +13,20 @@ const SEED_USERS = [
   { name: 'Front Desk Office', email: 'office@firstgear.in', password: 'Password@123', role: 'office' },
   { name: 'Rohan Kulkarni', email: 'rohan@firstgear.in', password: 'Password@123', role: 'instructor' },
   { name: 'Meera Joshi', email: 'meera@firstgear.in', password: 'Password@123', role: 'instructor' },
+  { name: 'Siddharth Bhosale', email: 'siddharth@firstgear.in', password: 'Password@123', role: 'instructor' },
   { name: 'Aarav Deshmukh', email: 'aarav@firstgear.in', password: 'Password@123', role: 'learner' },
   { name: 'Priya Nair', email: 'priya@firstgear.in', password: 'Password@123', role: 'learner' },
   { name: 'Kabir Patil', email: 'kabir@firstgear.in', password: 'Password@123', role: 'learner' },
+  { name: 'Neha Joshi', email: 'neha@firstgear.in', password: 'Password@123', role: 'learner' },
 ];
 
 const SEED_VEHICLES = [
   { name: 'Maruti Swift Dzire #1', type: 'car', registrationNo: 'MH-12-FG-1001', transmission: 'manual' },
   { name: 'Hyundai i10 Grand #2', type: 'car', registrationNo: 'MH-12-FG-1002', transmission: 'automatic' },
+  { name: 'Maruti Baleno #3', type: 'car', registrationNo: 'MH-12-FG-1003', transmission: 'manual' },
   { name: 'Honda Activa 6G #1', type: 'scooter', registrationNo: 'MH-12-FG-2001', transmission: 'automatic' },
   { name: 'TVS Jupiter #2', type: 'scooter', registrationNo: 'MH-12-FG-2002', transmission: 'automatic' },
+  { name: 'Suzuki Access 125 #3', type: 'scooter', registrationNo: 'MH-12-FG-2003', transmission: 'automatic' },
 ];
 
 const ENROLLED_SEED = [
@@ -32,6 +36,7 @@ const ENROLLED_SEED = [
     phone: '9876543210',
     course: 'car-licence',
     fee: 10500,
+    feePaid: true,
     lessonsTotal: 20,
     lessonsUsed: 2,
     hasLearnerLicence: true,
@@ -43,6 +48,7 @@ const ENROLLED_SEED = [
     phone: '9822113344',
     course: 'two-wheeler',
     fee: 3500,
+    feePaid: true,
     lessonsTotal: 10,
     lessonsUsed: 1,
     hasLearnerLicence: true,
@@ -54,18 +60,32 @@ const ENROLLED_SEED = [
     phone: '9765432199',
     course: 'car',
     fee: 7500,
+    feePaid: false,
     lessonsTotal: 20,
     lessonsUsed: 0,
     hasLearnerLicence: false,
     pickupAddress: 'Viman Nagar, Pune',
   },
+  {
+    email: 'neha@firstgear.in',
+    name: 'Neha Joshi',
+    phone: '9890112233',
+    course: 'car-licence',
+    fee: 10500,
+    feePaid: true,
+    lessonsTotal: 20,
+    lessonsUsed: 1,
+    hasLearnerLicence: true,
+    pickupAddress: 'Koregaon Park, Pune',
+  },
 ];
 
 const OPEN_ENQUIRIES = [
-  { name: 'Sneha Gokhale', phone: '9850123456', course: 'car-licence', hasLearnerLicence: false, pickupAddress: 'Aundh, Pune', status: 'new' },
-  { name: 'Omkar Shinde', phone: '9823456789', course: 'two-wheeler', hasLearnerLicence: true, pickupAddress: 'Wakad, Pune', status: 'trial' },
-  { name: 'Rutuja Kale', phone: '9766554433', course: 'refresher', hasLearnerLicence: true, pickupAddress: 'Hinjewadi Phase 1, Pune', status: 'trial' },
-  { name: 'Devansh Sawant', phone: '9922001122', course: 'car', hasLearnerLicence: false, pickupAddress: 'Deccan Gymkhana, Pune', status: 'lost' },
+  { name: 'Sneha Gokhale', email: 'sneha.g@example.com', phone: '9850123456', course: 'car-licence', hasLearnerLicence: false, pickupAddress: 'Aundh, Pune', status: 'new' },
+  { name: 'Omkar Shinde', email: 'omkar.s@example.com', phone: '9823456789', course: 'two-wheeler', hasLearnerLicence: true, pickupAddress: 'Wakad, Pune', status: 'trial' },
+  { name: 'Rutuja Kale', email: 'rutuja.k@example.com', phone: '9766554433', course: 'refresher', hasLearnerLicence: true, pickupAddress: 'Hinjewadi Phase 1, Pune', status: 'trial' },
+  { name: 'Aniket More', email: 'aniket.m@example.com', phone: '9881122334', course: 'car', hasLearnerLicence: true, pickupAddress: 'Hadapsar, Pune', status: 'new' },
+  { name: 'Devansh Sawant', email: 'devansh.s@example.com', phone: '9922001122', course: 'car', hasLearnerLicence: false, pickupAddress: 'Deccan Gymkhana, Pune', status: 'lost' },
 ];
 
 const istDateAt = (daysFromToday, timeHHMM) => {
@@ -100,14 +120,16 @@ for (const l of ENROLLED_SEED) {
   if (!enquiry) {
     enquiry = await Enquiry.create({
       name: l.name,
+      email: l.email,
       phone: l.phone,
       course: l.course,
       hasLearnerLicence: l.hasLearnerLicence,
       pickupAddress: l.pickupAddress,
       status: 'enrolled',
     });
-  } else if (enquiry.status !== 'enrolled') {
-    enquiry.status = 'enrolled';
+  } else {
+    if (enquiry.status !== 'enrolled') enquiry.status = 'enrolled';
+    if (!enquiry.email) enquiry.email = l.email;
     await enquiry.save();
   }
 
@@ -121,15 +143,24 @@ for (const l of ENROLLED_SEED) {
       phone: l.phone,
       course: l.course,
       fee: l.fee,
+      feePaid: l.feePaid,
       lessonsTotal: l.lessonsTotal,
       lessonsUsed: l.lessonsUsed,
       hasLearnerLicence: l.hasLearnerLicence,
       pickupAddress: l.pickupAddress,
     });
-  } else if (!learner.user) {
-    learner.user = userMap[l.email]._id;
-    learner.email = l.email;
-    await learner.save();
+  } else {
+    let changed = false;
+    if (!learner.user) {
+      learner.user = userMap[l.email]._id;
+      learner.email = l.email;
+      changed = true;
+    }
+    if (learner.feePaid === undefined) {
+      learner.feePaid = l.feePaid;
+      changed = true;
+    }
+    if (changed) await learner.save();
   }
   learnerMap[l.email] = learner;
 }
@@ -172,12 +203,28 @@ const lessonSeeds = [
     notes: 'Intro to automatic traffic lane switching',
   },
   {
+    learner: learnerMap['neha@firstgear.in'],
+    instructor: userMap['siddharth@firstgear.in'],
+    vehicle: vehicleMap['MH-12-FG-1003'],
+    startAt: istDateAt(1, '16:00'),
+    status: 'booked',
+    notes: 'Highway merging & mirror checks (Koregaon Park)',
+  },
+  {
     learner: learnerMap['aarav@firstgear.in'],
     instructor: userMap['meera@firstgear.in'],
     vehicle: vehicleMap['MH-12-FG-1001'],
     startAt: istDateAt(2, '17:30'),
     status: 'booked',
     notes: 'Parallel parking & reverse gear drill',
+  },
+  {
+    learner: learnerMap['neha@firstgear.in'],
+    instructor: userMap['siddharth@firstgear.in'],
+    vehicle: vehicleMap['MH-12-FG-2003'],
+    startAt: istDateAt(3, '07:30'),
+    status: 'booked',
+    notes: 'Scooter balance & slope braking refresher',
   },
   {
     learner: learnerMap['priya@firstgear.in'],
@@ -194,6 +241,16 @@ const lessonSeeds = [
     startAt: istDateAt(-2, '07:30'),
     status: 'completed',
     notes: 'Steering control on quiet campus loop',
+  },
+  {
+    learner: learnerMap['neha@firstgear.in'],
+    instructor: userMap['siddharth@firstgear.in'],
+    vehicle: vehicleMap['MH-12-FG-1003'],
+    startAt: istDateAt(-1, '18:00'),
+    status: 'cancelled',
+    countedOnCancel: true,
+    cancelledAt: istDateAt(-1, '16:30'),
+    notes: 'Late cancel demo (1.5h before start — counted)',
   },
 ];
 
@@ -218,6 +275,8 @@ for (const item of lessonSeeds) {
             endAt,
             durationMinutes,
             status: item.status,
+            countedOnCancel: item.countedOnCancel || false,
+            cancelledAt: item.cancelledAt || undefined,
             notes: item.notes,
           },
         ],
@@ -235,6 +294,12 @@ for (const item of lessonSeeds) {
       }
       createdLessons++;
     });
+  } catch (err) {
+    if (err.code === 11000) {
+      console.log(`Skipped conflicting lesson seed at ${item.startAt.toISOString()}`);
+    } else {
+      throw err;
+    }
   } finally {
     await session.endSession();
   }
