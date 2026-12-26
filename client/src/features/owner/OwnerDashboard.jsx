@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../../api/axios';
 import { useToast } from '../../components/Toast';
 import { DashboardSkeleton } from '../../components/Skeleton';
+import AnimatedNumber from '../../components/AnimatedNumber';
 import GstBillModal from '../payments/GstBillModal';
 import { CopyIcon, PrinterIcon } from '../../components/Icons';
 
-const DONUT_COLORS = ['#3f5e4d', '#c27d38', '#557458', '#8fa397'];
+const DONUT_COLORS = ['#6b4223', '#b87a3e', '#91643b', '#c7a985'];
 
 const formatInr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const COURSE_LABEL = {
@@ -188,7 +189,7 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
         <div className="card border-t-4 border-t-emerald-500 hover:-translate-y-0.5">
           <p className="text-sm font-medium text-slate-500">Income collected</p>
           <p className="mt-1 text-3xl font-extrabold text-emerald-700">
-            {formatInr(revenue.totalCollected)}
+            <AnimatedNumber value={revenue.totalCollected} prefix="₹" />
           </p>
           <p className="mt-1 text-xs text-slate-500">
             Govt. fee apart: {formatInr(revenue.govtFeesCollected)} · GST: {formatInr(revenue.gstCollected)}
@@ -197,7 +198,7 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
         <div className="card border-t-4 border-t-amber-500 hover:-translate-y-0.5">
           <p className="text-sm font-medium text-slate-500">Pending dues</p>
           <p className="mt-1 text-3xl font-extrabold text-amber-700">
-            {formatInr(revenue.totalDues)}
+            <AnimatedNumber value={revenue.totalDues} prefix="₹" />
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {pendingDues.length} learner{pendingDues.length === 1 ? '' : 's'} owe balance
@@ -206,7 +207,7 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
         <div className="card border-t-4 border-t-navy-700 hover:-translate-y-0.5">
           <p className="text-sm font-medium text-slate-500">Payouts & car costs</p>
           <p className="mt-1 text-3xl font-extrabold text-navy-900">
-            {formatInr(revenue.totalPayout + revenue.totalExpenses)}
+            <AnimatedNumber value={revenue.totalPayout + revenue.totalExpenses} prefix="₹" />
           </p>
           <p className="mt-1 text-xs text-slate-500">
             Instructors {formatInr(revenue.totalPayout)} · Fleet {formatInr(revenue.totalExpenses)}
@@ -215,7 +216,10 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
         <div className="card border-t-4 border-t-navy-500 hover:-translate-y-0.5">
           <p className="text-sm font-medium text-slate-500">Conversion · 1st-try pass</p>
           <p className="mt-1 text-3xl font-extrabold text-navy-900">
-            {funnel.conversionRate}% <span className="text-lg font-bold text-amber-600">· {firstTry.rate}%</span>
+            <AnimatedNumber value={funnel.conversionRate} suffix="%" />{' '}
+            <span className="text-lg font-bold text-amber-600">
+              · <AnimatedNumber value={firstTry.rate} suffix="%" />
+            </span>
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {funnel.enrolled}/{funnel.total} enrolled · {firstTry.passed}/{firstTry.tested} passed 1st try
@@ -369,6 +373,7 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
                 <p className="font-bold text-navy-900">{v.name}</p>
                 <p className="text-slate-500">
                   {v.registrationNo} · {v.completed} done
+                  {v.breakdownCount > 0 && ` · ${v.breakdownCount} breakdown${v.breakdownCount > 1 ? 's' : ''}`}
                 </p>
                 <p className="mt-1 font-extrabold text-amber-700">Cost: {formatInr(v.runningCost)}</p>
               </li>

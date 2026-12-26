@@ -17,6 +17,11 @@ const userSchema = new mongoose.Schema(
       default: 'other',
     },
     hourlyRate: { type: Number, default: 300 },
+    shift: {
+      type: String,
+      enum: ['morning', 'evening', 'both'],
+      default: 'both',
+    },
   },
   { timestamps: true }
 );

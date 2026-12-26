@@ -5,6 +5,7 @@ import ConfirmModal from '../../components/ConfirmModal';
 import SignaturePad from '../../components/SignaturePad';
 import GstBillModal from '../payments/GstBillModal';
 import PaymentGatewayModal from '../payments/PaymentGatewayModal';
+import PracticeTestCard from './PracticeTestCard';
 import { useToast } from '../../components/Toast';
 import TimelineGrid from './TimelineGrid';
 import {
@@ -675,6 +676,10 @@ export default function LessonsView({
             </div>
           )}
         </div>
+      )}
+
+      {isLearner && meta.learner && learnerSection === 'rto' && (
+        <PracticeTestCard learner={meta.learner} onSaved={loadAll} />
       )}
 
       {isLearner && !meta.learner && (

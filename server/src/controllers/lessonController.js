@@ -93,7 +93,7 @@ function assertCanAccessLesson(user, lesson, learnerProfile) {
 
 export async function getMeta(req, res) {
   const [instructors, vehicles] = await Promise.all([
-    User.find({ role: 'instructor' }).select('name email gender').sort('name'),
+    User.find({ role: 'instructor' }).select('name email gender shift').sort('name'),
     Vehicle.find({ active: true }).sort('type name'),
   ]);
 
@@ -495,7 +495,7 @@ export async function listVehicles(req, res) {
 }
 
 export async function createVehicle(req, res) {
-  const { name, type, registrationNo, transmission } = req.body ?? {};
+  const { name, type, registrationNo, transmission, insuranceExpiry, serviceDueDate, pucExpiry } = req.body ?? {};
   if (!name?.trim() || !type || !registrationNo?.trim()) {
     throw httpError(400, 'Name, type, and registration number are required');
   }
@@ -504,6 +504,9 @@ export async function createVehicle(req, res) {
     type,
     registrationNo: registrationNo.trim().toUpperCase(),
     transmission: transmission || (type === 'scooter' ? 'automatic' : 'manual'),
+    insuranceExpiry: insuranceExpiry ? new Date(insuranceExpiry) : undefined,
+    serviceDueDate: serviceDueDate ? new Date(serviceDueDate) : undefined,
+    pucExpiry: pucExpiry ? new Date(pucExpiry) : undefined,
     active: true,
   });
   res.status(201).json(vehicle);
@@ -512,13 +515,73 @@ export async function createVehicle(req, res) {
 export async function toggleVehicle(req, res) {
   const vehicle = await Vehicle.findById(req.params.id);
   if (!vehicle) throw httpError(404, 'Vehicle not found');
-  if (typeof req.body?.active === 'boolean') {
-    vehicle.active = req.body.active;
-  } else {
+  const { active, insuranceExpiry, serviceDueDate, pucExpiry } = req.body ?? {};
+  if (typeof active === 'boolean') vehicle.active = active;
+  if (insuranceExpiry !== undefined) vehicle.insuranceExpiry = insuranceExpiry ? new Date(insuranceExpiry) : undefined;
+  if (serviceDueDate !== undefined) vehicle.serviceDueDate = serviceDueDate ? new Date(serviceDueDate) : undefined;
+  if (pucExpiry !== undefined) vehicle.pucExpiry = pucExpiry ? new Date(pucExpiry) : undefined;
+  if (active === undefined && insuranceExpiry === undefined && serviceDueDate === undefined && pucExpiry === undefined) {
     vehicle.active = !vehicle.active;
   }
   await vehicle.save();
   res.json(vehicle);
+}
+
+export async function findDriverAt(req, res) {
+  const { at } = req.query;
+  if (!at) throw httpError(400, 'Query param "at" (date/time) is required');
+  const target = new Date(at);
+  if (Number.isNaN(target.getTime())) throw httpError(400, 'Invalid date/time');
+
+  const lesson = await Lesson.findOne({
+    vehicle: req.params.id,
+    status: { $in: ['booked', 'completed'] },
+    startAt: { $lte: target },
+    endAt: { $gt: target },
+  })
+    .populate('instructor', 'name email')
+    .populate('learner', 'name phone course')
+    .populate('vehicle', 'name registrationNo type');
+
+  res.json({ found: Boolean(lesson), at: target.toISOString(), lesson });
+}
+
+export async function addExtraLesson(req, res) {
+  const price = Math.max(1, Number(req.body?.price) || 450);
+  const learner = await Learner.findById(req.params.id);
+  if (!learner) throw httpError(404, 'Learner not found');
+
+  learner.lessonsTotal = (learner.lessonsTotal || 0) + 1;
+  learner.fee = (learner.fee || 0) + price;
+  learner.feePaid = (learner.amountPaid || 0) >= learner.fee;
+  await learner.save();
+
+  const populated = await Learner.findById(learner._id).populate('user', 'name email');
+  res.json(attachLearnerExtras(populated));
+}
+
+export async function submitPracticeTest(req, res) {
+  const score = Math.min(100, Math.max(0, Number(req.body?.score) || 0));
+  const learner = await Learner.findOne({ user: req.user._id });
+  if (!learner) throw httpError(404, 'No enrolled learner profile linked to your account');
+
+  learner.practiceTestScore = score;
+  learner.practiceTestPassed = score >= 60;
+  learner.practiceTestAt = new Date();
+  await learner.save();
+  res.json(attachLearnerExtras(learner));
+}
+
+export async function submitLearnerReview(req, res) {
+  const rating = Math.min(5, Math.max(1, Number(req.body?.rating) || 5));
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  const learner = await Learner.findOne({ user: req.user._id });
+  if (!learner) throw httpError(404, 'No enrolled learner profile linked to your account');
+
+  learner.reviewRating = rating;
+  learner.reviewText = text || undefined;
+  await learner.save();
+  res.json(attachLearnerExtras(learner));
 }
 
 export async function listUnlinkedUsers(req, res) {
@@ -690,6 +753,12 @@ export async function updateLearnerRto(req, res) {
   }
   if (typeof theoryCompleted === 'boolean') learner.theoryCompleted = theoryCompleted;
   if (typeof passedOnFirstTry === 'boolean') learner.passedOnFirstTry = passedOnFirstTry;
+  if (['pending', 'passed', 'failed'].includes(req.body?.rtoTestStatus)) {
+    learner.rtoTestStatus = req.body.rtoTestStatus;
+  }
+  if (req.body?.testDayVehicle !== undefined) {
+    learner.testDayVehicle = req.body.testDayVehicle || undefined;
+  }
   if (typeof mockTestPassed === 'boolean') learner.mockTestPassed = mockTestPassed;
   if (mockTestScore !== undefined) {
     learner.mockTestScore =
@@ -863,6 +932,11 @@ export async function vehicleBreakdown(req, res) {
       if (blockSlots.length > 0) {
         await Slot.insertMany(blockSlots, { session });
       }
+      await Vehicle.findByIdAndUpdate(
+        brokenVehicle._id,
+        { $inc: { breakdownCount: 1 } },
+        { session }
+      );
     });
   } finally {
     await session.endSession();

@@ -238,6 +238,17 @@ export default function LearnersView({ refreshKey = 0, onChanged }) {
     }
   };
 
+  const addExtra = async (learner) => {
+    try {
+      await api.post(`/lessons/learners/${learner._id}/extra-lesson`, { price: 450 });
+      showToast(`Added 1 extra lesson (+₹450) for ${learner.name}.`);
+      await load();
+      onChanged?.();
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   const copyParentLink = async (learner) => {
     if (!learner.parentShareToken) return;
     const url = `${window.location.origin}/progress/${learner.parentShareToken}`;
@@ -631,6 +642,13 @@ export default function LearnersView({ refreshKey = 0, onChanged }) {
                         className="btn-outline !px-2.5 !py-1 text-xs"
                       >
                         {isOpen ? 'Hide details' : 'Licence, Docs & Sign'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addExtra(l)}
+                        className="btn-outline !px-2.5 !py-1 text-xs"
+                      >
+                        + Extra (₹450)
                       </button>
                       <button
                         type="button"

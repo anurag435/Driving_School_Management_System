@@ -58,38 +58,41 @@ export default function AuthPage({ mode }) {
 
   return (
     <div className="grid min-h-screen bg-white md:grid-cols-2">
-      <div className="hidden flex-col justify-center bg-gradient-to-br from-navy-900 via-navy-700 to-navy-500 p-14 text-white md:flex">
-        <span className="mb-6 inline-flex w-fit items-center gap-2 rounded-full border border-[#c27d38]/50 bg-[#c27d38]/20 px-4 py-1.5 text-xs font-semibold tracking-[0.18em] text-[#f5dec4] uppercase backdrop-blur-sm">
-          <span className="h-2 w-2 rounded-full bg-[#d4904b]" />
-          Pune · 6 AM – 8 PM IST
+      <div className="hidden flex-col justify-center bg-gradient-to-br from-[#2b180c] via-[#55331a] to-[#8a5d34] p-14 text-[#fffaf4] md:flex">
+        <span className="mb-6 inline-flex w-fit items-center gap-2 rounded-full border border-[#dcc8ae]/50 bg-white/10 px-4 py-1.5 text-xs font-semibold tracking-[0.18em] text-[#f6efe7] uppercase backdrop-blur-sm">
+          <span className="h-2 w-2 rounded-full bg-[#dcc8ae]" />
+          Pune · 6 AM – 8 PM
         </span>
-        <h1 className="font-display text-6xl font-bold leading-tight tracking-tight text-white">
-          First<span className="italic text-[#e6b47e]">Gear</span>
+        <h1 className="font-display text-6xl font-bold leading-tight tracking-tight text-[#fffaf4]">
+          First<span className="italic text-[#e7c49a]">Gear</span>
         </h1>
-        <p className="font-display mt-3 text-2xl font-semibold text-navy-50/95">
-          Master the road with calm precision.
+        <p className="font-display mt-3 text-2xl font-semibold text-[#f6efe7]">
+          From your first call to your driving licence.
         </p>
-        <p className="mt-5 max-w-md text-base leading-relaxed text-navy-100/90">
-          From your very first enquiry to your driving licence — schedule 45-minute car, 30-minute scooter, and 60-minute refresher sessions with conflict-free slot booking.
+        <p className="mt-5 max-w-md text-base leading-relaxed text-[#ece0d1]/90">
+          One place for enquiries, conflict-free car and scooter lessons, progress notes, RTO dates, vehicle records, and GST bills.
         </p>
         <div className="mt-10 grid max-w-md grid-cols-3 gap-3 border-t border-white/20 pt-6">
           {[
             ['45 min', 'Car lessons'],
             ['30 min', 'Scooter lessons'],
-            ['3 hrs', 'Free reschedule'],
+            ['3h rule', 'Cancel notice'],
           ].map(([big, small]) => (
             <div
               key={small}
-              className="rounded-xl border border-white/20 border-b-2 border-b-[#c27d38] bg-white/10 px-3 py-3 transition duration-200 hover:border-[#e6b47e]/60 hover:bg-white/15"
+              className="rounded-xl border border-white/20 border-b-2 border-b-[#dcc8ae] bg-white/10 px-3 py-3 transition duration-200 hover:border-[#e7c49a]/70 hover:bg-white/15"
             >
               <p className="font-display text-xl font-bold text-white">{big}</p>
-              <p className="mt-0.5 text-xs text-navy-100">{small}</p>
+              <p className="mt-0.5 text-xs text-[#f6efe7]/85">{small}</p>
             </div>
           ))}
         </div>
+        <p className="mt-4 max-w-md text-xs text-[#ece0d1]/75">
+          Lessons cancelled less than 3 hours before start still count toward the package.
+        </p>
       </div>
 
-      <div className="relative flex items-center justify-center bg-[#f6f7f4] p-6">
+      <div className="relative flex items-center justify-center bg-[#f6f0e8] p-6">
         <div className="absolute top-4 right-4">
           <ThemeToggle />
         </div>

@@ -48,6 +48,7 @@ const EMPTY = {
   name: '',
   phone: '',
   email: '',
+  source: 'call',
   course: 'car',
   hasLearnerLicence: false,
   prefersFemaleInstructor: false,
@@ -195,6 +196,11 @@ export default function Enquiries({ onChanged }) {
             value={form.email}
             onChange={(e) => set('email', e.target.value)}
           />
+          <select className="input" value={form.source} onChange={(e) => set('source', e.target.value)}>
+            <option value="call">Source: Phone Call</option>
+            <option value="walk-in">Source: Walk-in</option>
+            <option value="whatsapp">Source: WhatsApp</option>
+          </select>
           <select className="input" value={form.course} onChange={(e) => set('course', e.target.value)}>
             {Object.entries(COURSES).map(([v, label]) => (
               <option key={v} value={v}>
@@ -257,7 +263,7 @@ export default function Enquiries({ onChanged }) {
                 <div>
                   <p className="font-semibold text-navy-900">{x.name}</p>
                   <p className="text-sm text-slate-500">
-                    {x.phone} · {COURSES[x.course]}
+                    {x.phone} · <span className="capitalize">{x.source || 'call'}</span> · {COURSES[x.course]}
                     {x.pickupAddress && ` · ${x.pickupAddress}`}
                   </p>
                   {x.email && <p className="text-xs text-slate-400">{x.email}</p>}

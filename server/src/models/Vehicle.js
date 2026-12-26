@@ -19,6 +19,10 @@ const vehicleSchema = new mongoose.Schema(
       },
     },
     active: { type: Boolean, default: true },
+    insuranceExpiry: Date,
+    serviceDueDate: Date,
+    pucExpiry: Date,
+    breakdownCount: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

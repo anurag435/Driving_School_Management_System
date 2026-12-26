@@ -51,6 +51,9 @@ export default function FleetAndLearners({ onChanged }) {
     reason: 'Engine / tyre issue',
   });
   const [breakdownBusy, setBreakdownBusy] = useState(false);
+  const [fineVehicleId, setFineVehicleId] = useState('');
+  const [fineAt, setFineAt] = useState('');
+  const [fineResult, setFineResult] = useState(null);
 
   const fail = useCallback(
     (err) =>
@@ -77,6 +80,7 @@ export default function FleetAndLearners({ onChanged }) {
         vehicleId: prev.vehicleId || vRes.data[0]?._id || '',
         instructorId: prev.instructorId || mRes.data.instructors[0]?._id || '',
       }));
+      setFineVehicleId((prev) => prev || vRes.data[0]?._id || '');
     } catch (err) {
       fail(err);
     }
@@ -137,6 +141,18 @@ export default function FleetAndLearners({ onChanged }) {
       showToast('Time blocked.');
       load();
       onChanged?.();
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const traceFine = async (e) => {
+    e.preventDefault();
+    if (!fineVehicleId || !fineAt) return;
+    try {
+      const iso = new Date(fineAt).toISOString();
+      const res = await api.get(`/lessons/vehicles/${fineVehicleId}/driver-at`, { params: { at: iso } });
+      setFineResult(res.data);
     } catch (err) {
       fail(err);
     }
@@ -259,6 +275,7 @@ export default function FleetAndLearners({ onChanged }) {
                   <p className="text-xs text-slate-500">
                     {v.registrationNo} · <span className="capitalize">{v.type}</span> ·{' '}
                     <span className="capitalize">{v.transmission}</span>
+                    {v.breakdownCount > 0 && ` · ${v.breakdownCount} breakdown${v.breakdownCount > 1 ? 's' : ''}`}
                   </p>
                 </div>
                 <button
@@ -284,6 +301,54 @@ export default function FleetAndLearners({ onChanged }) {
             </li>
           ))}
         </ul>
+      </div>
+
+      <div className="card space-y-3">
+        <div>
+          <h2 className="text-lg font-bold text-navy-900">Trace Traffic Fine</h2>
+          <p className="text-xs text-slate-500">
+            Find out which instructor and learner were driving a car or scooter at the time of a fine.
+          </p>
+        </div>
+        <form onSubmit={traceFine} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <select
+            className="input !p-2.5 text-sm"
+            value={fineVehicleId}
+            onChange={(e) => setFineVehicleId(e.target.value)}
+          >
+            {vehicles.map((v) => (
+              <option key={v._id} value={v._id}>
+                {v.name} ({v.registrationNo})
+              </option>
+            ))}
+          </select>
+          <input
+            required
+            type="datetime-local"
+            className="input !p-2.5 text-sm"
+            value={fineAt}
+            onChange={(e) => setFineAt(e.target.value)}
+          />
+          <button className="btn !px-4 !py-2.5 text-sm">Check Driver</button>
+        </form>
+        {fineResult && (
+          <div
+            className={`rounded-xl border p-3.5 text-xs ${
+              fineResult.found
+                ? 'border-amber-200 bg-amber-50 text-amber-900'
+                : 'border-navy-100 bg-navy-50/40 text-slate-600'
+            }`}
+          >
+            {fineResult.found ? (
+              <p>
+                Driven by <strong>{fineResult.lesson.instructor?.name}</strong> with learner{' '}
+                <strong>{fineResult.lesson.learner?.name}</strong> ({fineResult.lesson.learner?.phone}).
+              </p>
+            ) : (
+              <p>No active or completed lesson found for that vehicle at the selected time.</p>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="card space-y-4">

@@ -64,7 +64,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#f6f7f4]">
+    <div className="flex min-h-screen bg-[#f6f0e8]">
       {sidebarOpen && (
         <div
           className="no-print fixed inset-0 z-40 bg-black/40 lg:hidden"
