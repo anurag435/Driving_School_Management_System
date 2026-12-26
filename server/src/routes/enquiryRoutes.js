@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import Enquiry from '../models/Enquiry.js';
 import Learner from '../models/Learner.js';
+import User from '../models/User.js';
 import { protect, allow } from '../middleware/auth.js';
 
 const COURSES = {
@@ -20,10 +21,11 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const { name, phone, course, hasLearnerLicence, pickupAddress, trialAt } = req.body ?? {};
+  const { name, phone, email, course, hasLearnerLicence, pickupAddress, trialAt } = req.body ?? {};
   const enquiry = await Enquiry.create({
     name,
     phone,
+    email: email?.trim().toLowerCase() || undefined,
     course,
     hasLearnerLicence,
     pickupAddress,
@@ -37,7 +39,7 @@ router.patch('/:id', async (req, res) => {
   const enquiry = await Enquiry.findById(req.params.id);
   if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
 
-  const { status, pickupAddress, hasLearnerLicence, trialAt } = req.body ?? {};
+  const { status, email, pickupAddress, hasLearnerLicence, trialAt } = req.body ?? {};
   if (status !== undefined) {
     if (enquiry.status === 'enrolled') {
       return res.status(400).json({ message: 'Cannot change status of an enrolled enquiry' });
@@ -47,6 +49,7 @@ router.patch('/:id', async (req, res) => {
     }
     enquiry.status = status;
   }
+  if (email !== undefined) enquiry.email = email?.trim().toLowerCase() || undefined;
   if (pickupAddress !== undefined) enquiry.pickupAddress = pickupAddress.trim();
   if (hasLearnerLicence !== undefined) enquiry.hasLearnerLicence = Boolean(hasLearnerLicence);
   if (trialAt !== undefined) enquiry.trialAt = trialAt || undefined;
@@ -70,9 +73,22 @@ router.post('/:id/enrol', async (req, res) => {
   if (!e) return res.status(404).json({ message: 'Enquiry not found' });
   if (e.status === 'enrolled') return res.status(409).json({ message: 'Already enrolled' });
 
-  const { name, phone, course, hasLearnerLicence, pickupAddress } = e;
+  const { name, phone, email, course, hasLearnerLicence, pickupAddress } = e;
+
+  // Auto-link if a registered learner account matches this enquiry email
+  let linkedUser = null;
+  if (email) {
+    const candidate = await User.findOne({ email: email.toLowerCase(), role: 'learner' });
+    if (candidate) {
+      const alreadyLinked = await Learner.findOne({ user: candidate._id });
+      if (!alreadyLinked) linkedUser = candidate._id;
+    }
+  }
+
   const learner = await Learner.create({
     enquiry: e._id,
+    user: linkedUser || undefined,
+    email: email || undefined,
     name,
     phone,
     course,

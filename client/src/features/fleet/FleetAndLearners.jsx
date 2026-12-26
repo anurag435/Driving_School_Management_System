@@ -11,6 +11,8 @@ const EMPTY_VEHICLE = {
 export default function FleetAndLearners({ onChanged }) {
   const [vehicles, setVehicles] = useState([]);
   const [learners, setLearners] = useState([]);
+  const [unlinkedUsers, setUnlinkedUsers] = useState([]);
+  const [selectedUserByLearner, setSelectedUserByLearner] = useState({});
   const [form, setForm] = useState(EMPTY_VEHICLE);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -23,17 +25,19 @@ export default function FleetAndLearners({ onChanged }) {
 
   const flash = (msg) => {
     setNotice(msg);
-    setTimeout(() => setNotice(''), 3000);
+    setTimeout(() => setNotice(''), 3500);
   };
 
   const load = useCallback(async () => {
     try {
-      const [vRes, mRes] = await Promise.all([
+      const [vRes, mRes, uRes] = await Promise.all([
         api.get('/lessons/vehicles'),
         api.get('/lessons/meta'),
+        api.get('/lessons/unlinked-users'),
       ]);
       setVehicles(vRes.data);
       setLearners(mRes.data.learners);
+      setUnlinkedUsers(uRes.data);
     } catch (err) {
       fail(err);
     }
@@ -69,6 +73,32 @@ export default function FleetAndLearners({ onChanged }) {
     }
   };
 
+  const linkAccount = async (learnerId) => {
+    const userId = selectedUserByLearner[learnerId];
+    if (!userId) return;
+    setError('');
+    try {
+      await api.patch(`/lessons/learners/${learnerId}/link-user`, { userId });
+      setSelectedUserByLearner((prev) => ({ ...prev, [learnerId]: '' }));
+      flash('Login account linked! That learner can now log in and book lessons.');
+      load();
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const unlinkAccount = async (learner) => {
+    if (!window.confirm(`Unlink ${learner.user?.email} from ${learner.name}?`)) return;
+    setError('');
+    try {
+      await api.patch(`/lessons/learners/${learner._id}/link-user`, { userId: null });
+      flash('Login account unlinked.');
+      load();
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {error && (
@@ -80,6 +110,17 @@ export default function FleetAndLearners({ onChanged }) {
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800">
           {notice}
         </p>
+      )}
+
+      {unlinkedUsers.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <strong>{unlinkedUsers.length} registered learner login{unlinkedUsers.length > 1 ? 's' : ''}</strong>{' '}
+          not linked to an enrolled package yet:{' '}
+          <span className="font-medium">
+            {unlinkedUsers.map((u) => u.email).join(', ')}
+          </span>
+          . Select one below to link it to an enrolled learner card.
+        </div>
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[340px_1fr]">
@@ -170,24 +211,71 @@ export default function FleetAndLearners({ onChanged }) {
               return (
                 <div
                   key={l._id}
-                  className="rounded-xl border border-eggplant-100 bg-eggplant-50/30 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-eggplant-300 hover:bg-white hover:shadow-md"
+                  className="flex flex-col justify-between rounded-xl border border-eggplant-100 bg-eggplant-50/30 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-eggplant-300 hover:bg-white hover:shadow-md"
                 >
-                  <p className="font-bold text-eggplant-900">{l.name}</p>
-                  <p className="text-xs text-slate-500">
-                    {l.phone} · {l.course}
-                  </p>
-                  <p className="mt-0.5 text-xs text-eggplant-700">{l.pickupAddress || 'Pune'}</p>
-                  <div className="mt-3">
-                    <div className="mb-1 flex justify-between text-xs font-medium text-slate-600">
-                      <span>Used: {l.lessonsUsed}</span>
-                      <span>Total: {l.lessonsTotal}</span>
+                  <div>
+                    <p className="font-bold text-eggplant-900">{l.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {l.phone} · {l.course}
+                    </p>
+                    <p className="mt-0.5 text-xs text-eggplant-700">{l.pickupAddress || 'Pune'}</p>
+                    <div className="mt-3">
+                      <div className="mb-1 flex justify-between text-xs font-medium text-slate-600">
+                        <span>Used: {l.lessonsUsed}</span>
+                        <span>Total: {l.lessonsTotal}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-eggplant-100">
+                        <div
+                          className="h-full rounded-full bg-eggplant-700 transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-eggplant-100">
-                      <div
-                        className="h-full rounded-full bg-eggplant-700 transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
+                  </div>
+
+                  <div className="mt-3 border-t border-eggplant-100 pt-3">
+                    {l.user ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                          Linked: {l.user.email}
+                        </span>
+                        <button
+                          onClick={() => unlinkAccount(l)}
+                          className="cursor-pointer text-[11px] font-semibold text-slate-500 transition hover:text-red-600"
+                        >
+                          Unlink
+                        </button>
+                      </div>
+                    ) : unlinkedUsers.length > 0 ? (
+                      <div className="flex gap-1.5">
+                        <select
+                          className="input !p-1.5 text-xs"
+                          value={selectedUserByLearner[l._id] || ''}
+                          onChange={(e) =>
+                            setSelectedUserByLearner((prev) => ({
+                              ...prev,
+                              [l._id]: e.target.value,
+                            }))
+                          }
+                        >
+                          <option value="">Link login email...</option>
+                          {unlinkedUsers.map((u) => (
+                            <option key={u._id} value={u._id}>
+                              {u.email}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          disabled={!selectedUserByLearner[l._id]}
+                          onClick={() => linkAccount(l._id)}
+                          className="btn !px-3 !py-1.5 text-xs"
+                        >
+                          Link
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-400">No login linked</p>
+                    )}
                   </div>
                 </div>
               );

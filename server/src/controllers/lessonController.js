@@ -83,7 +83,7 @@ export async function getMeta(req, res) {
   if (req.user.role === 'learner') {
     learner = await Learner.findOne({ user: req.user._id });
   } else if (isStaff(req.user)) {
-    learners = await Learner.find().sort('-createdAt');
+    learners = await Learner.find().populate('user', 'name email').sort('-createdAt');
   }
 
   res.json({
@@ -448,4 +448,42 @@ export async function toggleVehicle(req, res) {
   }
   await vehicle.save();
   res.json(vehicle);
+}
+
+export async function listUnlinkedUsers(req, res) {
+  const linkedIds = await Learner.distinct('user', { user: { $ne: null } });
+  const users = await User.find({
+    role: 'learner',
+    _id: { $nin: linkedIds },
+  })
+    .select('name email')
+    .sort('-createdAt');
+  res.json(users);
+}
+
+export async function linkLearnerUser(req, res) {
+  const { userId } = req.body ?? {};
+  const learner = await Learner.findById(req.params.id);
+  if (!learner) throw httpError(404, 'Learner not found');
+
+  if (!userId) {
+    learner.user = undefined;
+    await learner.save();
+    return res.json(learner);
+  }
+
+  const user = await User.findOne({ _id: userId, role: 'learner' }).select('name email');
+  if (!user) throw httpError(404, 'Registered learner account not found');
+
+  const conflict = await Learner.findOne({ user: user._id, _id: { $ne: learner._id } });
+  if (conflict) {
+    throw httpError(409, `${user.email} is already linked to ${conflict.name}`);
+  }
+
+  learner.user = user._id;
+  learner.email = user.email;
+  await learner.save();
+
+  const populated = await Learner.findById(learner._id).populate('user', 'name email');
+  res.json(populated);
 }

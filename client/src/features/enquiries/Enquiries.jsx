@@ -18,6 +18,7 @@ const BADGE = {
 const EMPTY = {
   name: '',
   phone: '',
+  email: '',
   course: 'car',
   hasLearnerLicence: false,
   pickupAddress: '',
@@ -147,6 +148,13 @@ export default function Enquiries({ onChanged }) {
             placeholder="Phone (10 digits)"
             value={form.phone}
             onChange={(e) => set('phone', e.target.value)}
+          />
+          <input
+            type="email"
+            className="input"
+            placeholder="Email (optional — auto-links learner login)"
+            value={form.email}
+            onChange={(e) => set('email', e.target.value)}
           />
           <select className="input" value={form.course} onChange={(e) => set('course', e.target.value)}>
             {Object.entries(COURSES).map(([v, label]) => (

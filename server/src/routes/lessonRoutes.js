@@ -11,6 +11,8 @@ import {
   listVehicles,
   createVehicle,
   toggleVehicle,
+  listUnlinkedUsers,
+  linkLearnerUser,
 } from '../controllers/lessonController.js';
 
 const router = Router();
@@ -21,6 +23,8 @@ router.get('/availability', getAvailability);
 router.get('/vehicles', allow('owner', 'office'), listVehicles);
 router.post('/vehicles', allow('owner', 'office'), createVehicle);
 router.patch('/vehicles/:id', allow('owner', 'office'), toggleVehicle);
+router.get('/unlinked-users', allow('owner', 'office'), listUnlinkedUsers);
+router.patch('/learners/:id/link-user', allow('owner', 'office'), linkLearnerUser);
 router.get('/', listLessons);
 router.post('/', allow('owner', 'office', 'learner'), bookLesson);
 router.patch('/:id/move', allow('owner', 'office', 'learner'), moveLesson);
