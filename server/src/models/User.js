@@ -16,6 +16,7 @@ const userSchema = new mongoose.Schema(
       enum: ['male', 'female', 'other'],
       default: 'other',
     },
+    hourlyRate: { type: Number, default: 300 },
   },
   { timestamps: true }
 );

@@ -3,13 +3,7 @@ import Enquiry from '../models/Enquiry.js';
 import Learner from '../models/Learner.js';
 import User from '../models/User.js';
 import { protect, allow } from '../middleware/auth.js';
-
-const COURSES = {
-  'two-wheeler': { fee: 3500, lessonsTotal: 10 },
-  car: { fee: 7500, lessonsTotal: 20 },
-  'car-licence': { fee: 10500, lessonsTotal: 20 },
-  refresher: { fee: 700, lessonsTotal: 1 },
-};
+import { getCourseSpec } from '../utils/courses.js';
 
 const ALLOWED_STATUS_UPDATES = ['new', 'trial', 'lost'];
 
@@ -95,6 +89,7 @@ router.post('/:id/enrol', async (req, res) => {
     }
   }
 
+  const spec = getCourseSpec(course);
   const learner = await Learner.create({
     enquiry: e._id,
     user: linkedUser || undefined,
@@ -105,7 +100,10 @@ router.post('/:id/enrol', async (req, res) => {
     hasLearnerLicence,
     prefersFemaleInstructor: Boolean(prefersFemaleInstructor),
     pickupAddress,
-    ...COURSES[course],
+    fee: spec.fee,
+    govtFee: spec.govtFee,
+    lessonsTotal: spec.lessonsTotal,
+    simulatorTotal: spec.simulatorTotal,
   });
   e.status = 'enrolled';
   await e.save();

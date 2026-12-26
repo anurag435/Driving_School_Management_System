@@ -4,13 +4,24 @@ export function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
-export function computeGstBreakdown(totalAmount, gstRate = 18) {
+export function computeGstBreakdown(totalAmount, gstRate = 18, govtFeeAmount = 0) {
   const total = round2(Number(totalAmount));
-  const baseAmount = round2(total / (1 + gstRate / 100));
-  const gstAmount = round2(total - baseAmount);
+  const govt = Math.min(total, Math.max(0, round2(Number(govtFeeAmount) || 0)));
+  const schoolFeeAmount = round2(total - govt);
+  const baseAmount = round2(schoolFeeAmount / (1 + gstRate / 100));
+  const gstAmount = round2(schoolFeeAmount - baseAmount);
   const cgstAmount = round2(gstAmount / 2);
   const sgstAmount = round2(gstAmount - cgstAmount);
-  return { totalAmount: total, baseAmount, gstRate, cgstAmount, sgstAmount, gstAmount };
+  return {
+    totalAmount: total,
+    govtFeeAmount: govt,
+    schoolFeeAmount,
+    baseAmount,
+    gstRate,
+    cgstAmount,
+    sgstAmount,
+    gstAmount,
+  };
 }
 
 // India Motor Vehicles Act rules:

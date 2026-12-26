@@ -17,6 +17,7 @@ import {
   parseAndValidateWindow,
 } from '../utils/bookingRules.js';
 import { attachLearnerExtras } from '../utils/licenceDates.js';
+import { COURSE_LIST, getCourseSpec } from '../utils/courses.js';
 
 const STAFF_ROLES = ['owner', 'office'];
 const isStaff = (user) => STAFF_ROLES.includes(user.role);
@@ -111,11 +112,12 @@ export async function getMeta(req, res) {
     vehicles,
     learner,
     learners,
+    courses: COURSE_LIST,
     rules: {
       openTime: '06:00',
       closeTime: '20:00',
       slotMinutes: SLOT_MINUTES,
-      durations: DURATION_BY_TYPE,
+      durations: { ...DURATION_BY_TYPE, refresher: 60 },
       cancelGraceHours: 3,
       timezone: 'Asia/Kolkata',
     },
@@ -123,11 +125,12 @@ export async function getMeta(req, res) {
 }
 
 export async function getAvailability(req, res) {
-  const { date, vehicleType, instructorId, vehicleId, excludeLessonId } = req.query;
-  const durationMinutes = DURATION_BY_TYPE[vehicleType];
-  if (!durationMinutes) {
+  const { date, vehicleType, instructorId, vehicleId, excludeLessonId, durationMinutes: durParam } = req.query;
+  const defaultDur = DURATION_BY_TYPE[vehicleType];
+  if (!defaultDur) {
     throw httpError(400, 'vehicleType query param must be car or scooter');
   }
+  const durationMinutes = [30, 45, 60].includes(Number(durParam)) ? Number(durParam) : defaultDur;
 
   const { start: dayStart, end: dayEnd } = istDateRange(date);
 
@@ -227,7 +230,14 @@ export async function bookLesson(req, res) {
 
   const learner = await resolveLearnerForWrite(req.user, learnerId);
   const { vehicle } = await ensureInstructorAndVehicle(instructorId, vehicleId);
-  const { startAt, endAt, durationMinutes } = parseAndValidateWindow(startAtInput, vehicle.type);
+  const isRefresher =
+    req.body?.isRefresher === true || learner.course === 'refresher' || Number(req.body?.durationMinutes) === 60;
+  const durationOverride = isRefresher ? 60 : undefined;
+  const { startAt, endAt, durationMinutes } = parseAndValidateWindow(
+    startAtInput,
+    vehicle.type,
+    durationOverride
+  );
 
   const session = await mongoose.startSession();
   let createdId;
@@ -256,6 +266,7 @@ export async function bookLesson(req, res) {
             startAt,
             endAt,
             durationMinutes,
+            isRefresher,
             status: 'booked',
             notes: notes?.trim() || undefined,
           },
@@ -310,7 +321,12 @@ export async function moveLesson(req, res) {
   const nextStartInput = startAtInput || existing.startAt;
 
   const { vehicle } = await ensureInstructorAndVehicle(nextInstructorId, nextVehicleId);
-  const { startAt, endAt, durationMinutes } = parseAndValidateWindow(nextStartInput, vehicle.type);
+  const keepDuration = existing.isRefresher ? 60 : undefined;
+  const { startAt, endAt, durationMinutes } = parseAndValidateWindow(
+    nextStartInput,
+    vehicle.type,
+    keepDuration
+  );
 
   const session = await mongoose.startSession();
   try {
@@ -565,6 +581,9 @@ export async function updateLearnerRto(req, res) {
     hasLearnerLicence,
     llIssuedDate,
     prefersFemaleInstructor,
+    simulatorCompleted,
+    theoryCompleted,
+    passedOnFirstTry,
     mockTestPassed,
     mockTestScore,
     mockTestDate,
@@ -582,6 +601,12 @@ export async function updateLearnerRto(req, res) {
   if (typeof prefersFemaleInstructor === 'boolean') {
     learner.prefersFemaleInstructor = prefersFemaleInstructor;
   }
+  if (simulatorCompleted !== undefined) {
+    const maxSim = learner.simulatorTotal ?? getCourseSpec(learner.course).simulatorTotal;
+    learner.simulatorCompleted = Math.min(maxSim || 4, Math.max(0, Number(simulatorCompleted) || 0));
+  }
+  if (typeof theoryCompleted === 'boolean') learner.theoryCompleted = theoryCompleted;
+  if (typeof passedOnFirstTry === 'boolean') learner.passedOnFirstTry = passedOnFirstTry;
   if (typeof mockTestPassed === 'boolean') learner.mockTestPassed = mockTestPassed;
   if (mockTestScore !== undefined) {
     learner.mockTestScore =

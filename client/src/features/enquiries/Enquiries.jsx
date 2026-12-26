@@ -4,11 +4,38 @@ import ConfirmModal from '../../components/ConfirmModal';
 import { useToast } from '../../components/Toast';
 
 const COURSES = {
-  'two-wheeler': 'Two-Wheeler',
-  car: 'Car Learner',
-  'car-licence': 'Car + Licence',
-  refresher: 'Refresher',
+  'two-wheeler': 'Two-Wheeler (₹3,500 · 10 × 30 min)',
+  car: 'Car Learner (₹7,500 · 20 × 45 min)',
+  'car-licence': 'Car + Licence (₹10,500 · 20 × 45 min + RTO)',
+  refresher: 'Refresher (₹700 · 1 × 60 min)',
 };
+
+const COURSE_CARDS = [
+  {
+    id: 'two-wheeler',
+    title: 'Two-Wheeler',
+    price: '₹3,500',
+    detail: '10 × 30 min scooter lessons + 1 road signs class',
+  },
+  {
+    id: 'car',
+    title: 'Car Learner',
+    price: '₹7,500',
+    detail: '20 × 45 min dual-control car · home pickup · theory · 4 simulator sessions',
+  },
+  {
+    id: 'car-licence',
+    title: 'Car + Licence',
+    price: '₹10,500',
+    detail: 'Everything in Car Learner + licence forms, RTO booking (₹1,000 govt. fee apart) & test car',
+  },
+  {
+    id: 'refresher',
+    title: 'Refresher',
+    price: '₹700 / lesson',
+    detail: 'One-hour (60 min) lesson for existing licence holders',
+  },
+];
 
 const BADGE = {
   new: 'bg-navy-50 text-navy-700 ring-1 ring-navy-200',
@@ -119,6 +146,27 @@ export default function Enquiries({ onChanged }) {
           <div key={label} className="card border-t-4 border-t-navy-700 hover:-translate-y-0.5">
             <p className="text-sm font-medium text-slate-500">{label}</p>
             <p className="mt-1 text-3xl font-extrabold text-navy-900">{value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Course Catalog Reference Strip */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {COURSE_CARDS.map((c) => (
+          <div
+            key={c.id}
+            onClick={() => set('course', c.id)}
+            className={`cursor-pointer rounded-xl border p-3.5 transition hover:-translate-y-0.5 hover:shadow-sm ${
+              form.course === c.id
+                ? 'border-amber-500 bg-amber-50/50 ring-1 ring-amber-300'
+                : 'border-navy-100 bg-white hover:border-navy-300'
+            }`}
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-sm font-bold text-navy-900">{c.title}</p>
+              <p className="text-xs font-extrabold text-amber-700">{c.price}</p>
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-slate-500">{c.detail}</p>
           </div>
         ))}
       </div>

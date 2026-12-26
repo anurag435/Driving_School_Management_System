@@ -46,11 +46,14 @@ export function istDateRange(dateKey) {
   return { start, end, utcMidnight };
 }
 
-export function parseAndValidateWindow(startAtInput, vehicleType) {
-  const durationMinutes = DURATION_BY_TYPE[vehicleType];
-  if (!durationMinutes) {
+export function parseAndValidateWindow(startAtInput, vehicleType, durationOverride) {
+  const defaultDuration = DURATION_BY_TYPE[vehicleType];
+  if (!defaultDuration) {
     throw httpError(400, 'Vehicle type must be car or scooter');
   }
+
+  const durationMinutes =
+    [30, 45, 60].includes(Number(durationOverride)) ? Number(durationOverride) : defaultDuration;
 
   const startAt = new Date(startAtInput);
   if (Number.isNaN(startAt.getTime())) {
@@ -64,10 +67,13 @@ export function parseAndValidateWindow(startAtInput, vehicleType) {
 
   const endMinuteOfDay = parts.minuteOfDay + durationMinutes;
   if (parts.minuteOfDay < OPEN_MINUTE || endMinuteOfDay > CLOSE_MINUTE) {
-    const lastStart = vehicleType === 'car' ? '7:15 PM' : '7:30 PM';
+    const latestMin = CLOSE_MINUTE - durationMinutes;
+    const latestH = Math.floor(latestMin / 60);
+    const latestM = String(latestMin % 60).padStart(2, '0');
+    const lastLabel = `${latestH > 12 ? latestH - 12 : latestH}:${latestM} PM`;
     throw httpError(
       400,
-      `Lessons must fit between 6:00 AM and 8:00 PM IST (${vehicleType} lasts ${durationMinutes} min; latest start ${lastStart})`
+      `Lessons must fit between 6:00 AM and 8:00 PM IST (this lesson lasts ${durationMinutes} min; latest start ${lastLabel})`
     );
   }
 

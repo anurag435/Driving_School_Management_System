@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import ConfirmModal from '../../components/ConfirmModal';
 import SignaturePad from '../../components/SignaturePad';
 import GstBillModal from '../payments/GstBillModal';
+import PaymentGatewayModal from '../payments/PaymentGatewayModal';
 import { useToast } from '../../components/Toast';
 import TimelineGrid from './TimelineGrid';
 import {
@@ -139,6 +140,7 @@ export default function LessonsView({ refreshKey = 0 }) {
   const [filterDate, setFilterDate] = useState('');
   const [cancelTarget, setCancelTarget] = useState(null);
   const [activeBill, setActiveBill] = useState(null);
+  const [payingOnline, setPayingOnline] = useState(null);
   const [showSignCard, setShowSignCard] = useState(false);
 
   // Progress rating / complete modal state
@@ -231,6 +233,18 @@ export default function LessonsView({ refreshKey = 0 }) {
     }
   }, [filteredInstructors, instructorId]);
 
+  const selectedLearnerForBooking = useMemo(() => {
+    if (isLearner) return meta.learner;
+    return meta.learners.find((l) => String(l._id) === String(learnerId)) || null;
+  }, [isLearner, meta.learner, meta.learners, learnerId]);
+
+  const activeDurationMinutes =
+    selectedLearnerForBooking?.course === 'refresher'
+      ? 60
+      : vehicleType === 'scooter'
+      ? 30
+      : 45;
+
   const loadAvailability = useCallback(async () => {
     if (!canBook || !date || !vehicleType || !instructorId || !vehicleId) {
       setSlots([]);
@@ -240,7 +254,13 @@ export default function LessonsView({ refreshKey = 0 }) {
     setSelectedStart('');
     try {
       const res = await api.get('/lessons/availability', {
-        params: { date, vehicleType, instructorId, vehicleId },
+        params: {
+          date,
+          vehicleType,
+          instructorId,
+          vehicleId,
+          durationMinutes: activeDurationMinutes,
+        },
       });
       setSlots(res.data.slots);
     } catch (err) {
@@ -248,7 +268,7 @@ export default function LessonsView({ refreshKey = 0 }) {
     } finally {
       setSlotsLoading(false);
     }
-  }, [canBook, date, vehicleType, instructorId, vehicleId, fail]);
+  }, [canBook, date, vehicleType, instructorId, vehicleId, activeDurationMinutes, fail]);
 
   useEffect(() => {
     loadAvailability();
@@ -517,6 +537,15 @@ export default function LessonsView({ refreshKey = 0 }) {
               </div>
             </div>
             <div className="no-print flex flex-wrap gap-2">
+              {meta.learner.balanceDue > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPayingOnline(meta.learner)}
+                  className="btn !px-3 !py-1.5 text-xs"
+                >
+                  Pay Online ({formatInr(meta.learner.balanceDue)})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => copyParentLink(meta.learner.parentShareToken)}
@@ -655,7 +684,11 @@ export default function LessonsView({ refreshKey = 0 }) {
 
             <div className="grid grid-cols-2 gap-2">
               {[
-                ['car', 'Car', '45 min · 3 slots'],
+                [
+                  'car',
+                  'Car',
+                  activeDurationMinutes === 60 ? '60 min · Refresher (4 slots)' : '45 min · 3 slots',
+                ],
                 ['scooter', 'Scooter', '30 min · 2 slots'],
               ].map(([t, label, sub]) => (
                 <button
@@ -1158,6 +1191,17 @@ export default function LessonsView({ refreshKey = 0 }) {
           </div>
         </div>
       )}
+
+      <PaymentGatewayModal
+        learner={payingOnline}
+        onClose={() => setPayingOnline(null)}
+        onPaid={async (payment) => {
+          setPayingOnline(null);
+          showToast(`Payment verified! GST Invoice ${payment.invoiceNo} generated.`);
+          await loadAll();
+          await openBill(payment._id);
+        }}
+      />
 
       <GstBillModal bill={activeBill} onClose={() => setActiveBill(null)} />
 

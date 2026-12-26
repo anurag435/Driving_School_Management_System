@@ -19,7 +19,8 @@ const lessonSchema = new mongoose.Schema(
     vehicleType: { type: String, required: true, enum: ['car', 'scooter'] },
     startAt: { type: Date, required: true, index: true },
     endAt: { type: Date, required: true },
-    durationMinutes: { type: Number, required: true, enum: [30, 45] },
+    durationMinutes: { type: Number, required: true, enum: [30, 45, 60] },
+    isRefresher: { type: Boolean, default: false },
     status: {
       type: String,
       enum: ['booked', 'completed', 'cancelled'],

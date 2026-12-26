@@ -3,9 +3,17 @@ import { PrinterIcon } from '../../components/Icons';
 const formatInr = (n) =>
   `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const CATEGORY_LABEL = {
+  course_fee: 'Course Fee',
+  extra_lesson: 'Extra Lesson',
+  licence_service: 'Licence Service',
+  refresher: 'Refresher (1 hr)',
+};
+
 export default function GstBillModal({ bill, onClose }) {
   if (!bill) return null;
   const { payment, seller, summary, history } = bill;
+  const govtAmt = payment.govtFeeAmount || 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
@@ -32,6 +40,9 @@ export default function GstBillModal({ bill, onClose }) {
                 minute: '2-digit',
               })}
             </p>
+            <p className="mt-0.5 text-[11px] font-semibold text-amber-700">
+              {CATEGORY_LABEL[payment.category] || 'Course Fee'}
+            </p>
           </div>
         </div>
 
@@ -54,13 +65,11 @@ export default function GstBillModal({ bill, onClose }) {
             <p className="mt-1 text-xs text-slate-700">
               Method: <strong className="uppercase">{payment.method}</strong>
             </p>
-            {payment.reference && (
-              <p className="text-xs text-slate-700">Ref: {payment.reference}</p>
+            {payment.reference && <p className="text-xs text-slate-700">Ref: {payment.reference}</p>}
+            {payment.gatewayPaymentId && (
+              <p className="text-xs text-emerald-700">Gateway ID: {payment.gatewayPaymentId}</p>
             )}
             {payment.note && <p className="text-xs text-slate-600">Note: {payment.note}</p>}
-            <p className="mt-1 text-xs text-slate-500">
-              Recorded by: {payment.recordedBy?.name || 'Office'}
-            </p>
           </div>
         </div>
 
@@ -74,7 +83,7 @@ export default function GstBillModal({ bill, onClose }) {
             </thead>
             <tbody className="divide-y divide-navy-50 text-slate-700">
               <tr>
-                <td className="px-4 py-2.5">Driving Training Fee (Taxable Value)</td>
+                <td className="px-4 py-2.5">School Training Fee (Taxable Value)</td>
                 <td className="px-4 py-2.5 text-right">{formatInr(payment.baseAmount)}</td>
               </tr>
               <tr>
@@ -85,8 +94,16 @@ export default function GstBillModal({ bill, onClose }) {
                 <td className="px-4 py-2.5">SGST @ {payment.gstRate / 2}%</td>
                 <td className="px-4 py-2.5 text-right">{formatInr(payment.sgstAmount)}</td>
               </tr>
+              {govtAmt > 0 && (
+                <tr className="bg-amber-50/50 text-amber-900">
+                  <td className="px-4 py-2.5 font-medium">
+                    Government RTO Licence Fee (Pass-through · 0% GST)
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-semibold">{formatInr(govtAmt)}</td>
+                </tr>
+              )}
               <tr className="bg-navy-50/70 font-bold text-navy-900">
-                <td className="px-4 py-3">Total Paid (incl. 18% GST)</td>
+                <td className="px-4 py-3">Total Paid</td>
                 <td className="px-4 py-3 text-right">{formatInr(payment.totalAmount)}</td>
               </tr>
             </tbody>
@@ -95,8 +112,13 @@ export default function GstBillModal({ bill, onClose }) {
 
         <div className="mt-4 grid gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 text-xs sm:grid-cols-3">
           <div>
-            <p className="text-slate-600">Total Course Fee</p>
+            <p className="text-slate-600">Total Package Fee</p>
             <p className="text-sm font-bold text-navy-900">{formatInr(summary.courseFee)}</p>
+            {summary.govtFee > 0 && (
+              <p className="text-[10px] text-amber-800">
+                incl. {formatInr(summary.govtFee)} Govt. RTO fee
+              </p>
+            )}
           </div>
           <div>
             <p className="text-slate-600">Total Paid So Far</p>
@@ -119,6 +141,7 @@ export default function GstBillModal({ bill, onClose }) {
                   <span>
                     {h.invoiceNo} · {new Date(h.paidAt).toLocaleDateString('en-IN')} ·{' '}
                     <span className="uppercase">{h.method}</span>
+                    {h.govtFeeAmount > 0 && ` (incl. ₹${h.govtFeeAmount} Govt.)`}
                   </span>
                   <span className="font-semibold text-navy-900">{formatInr(h.totalAmount)}</span>
                 </div>
