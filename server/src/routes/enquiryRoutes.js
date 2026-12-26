@@ -10,6 +10,8 @@ const COURSES = {
   refresher: { fee: 700, lessonsTotal: 1 },
 };
 
+const ALLOWED_STATUS_UPDATES = ['new', 'trial', 'lost'];
+
 const router = Router();
 router.use(protect, allow('owner', 'office'));
 
@@ -20,11 +22,47 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const { name, phone, course, hasLearnerLicence, pickupAddress, trialAt } = req.body ?? {};
   const enquiry = await Enquiry.create({
-    name, phone, course, hasLearnerLicence, pickupAddress,
+    name,
+    phone,
+    course,
+    hasLearnerLicence,
+    pickupAddress,
     trialAt: trialAt || undefined,
     status: trialAt ? 'trial' : 'new',
   });
   res.status(201).json(enquiry);
+});
+
+router.patch('/:id', async (req, res) => {
+  const enquiry = await Enquiry.findById(req.params.id);
+  if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
+
+  const { status, pickupAddress, hasLearnerLicence, trialAt } = req.body ?? {};
+  if (status !== undefined) {
+    if (enquiry.status === 'enrolled') {
+      return res.status(400).json({ message: 'Cannot change status of an enrolled enquiry' });
+    }
+    if (!ALLOWED_STATUS_UPDATES.includes(status)) {
+      return res.status(400).json({ message: 'Status must be new, trial, or lost' });
+    }
+    enquiry.status = status;
+  }
+  if (pickupAddress !== undefined) enquiry.pickupAddress = pickupAddress.trim();
+  if (hasLearnerLicence !== undefined) enquiry.hasLearnerLicence = Boolean(hasLearnerLicence);
+  if (trialAt !== undefined) enquiry.trialAt = trialAt || undefined;
+
+  await enquiry.save();
+  res.json(enquiry);
+});
+
+router.delete('/:id', async (req, res) => {
+  const enquiry = await Enquiry.findById(req.params.id);
+  if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
+  if (enquiry.status === 'enrolled') {
+    return res.status(400).json({ message: 'Cannot delete an already enrolled enquiry' });
+  }
+  await enquiry.deleteOne();
+  res.json({ deleted: true, id: req.params.id });
 });
 
 router.post('/:id/enrol', async (req, res) => {
@@ -34,7 +72,13 @@ router.post('/:id/enrol', async (req, res) => {
 
   const { name, phone, course, hasLearnerLicence, pickupAddress } = e;
   const learner = await Learner.create({
-    enquiry: e._id, name, phone, course, hasLearnerLicence, pickupAddress, ...COURSES[course],
+    enquiry: e._id,
+    name,
+    phone,
+    course,
+    hasLearnerLicence,
+    pickupAddress,
+    ...COURSES[course],
   });
   e.status = 'enrolled';
   await e.save();

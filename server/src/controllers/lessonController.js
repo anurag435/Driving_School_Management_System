@@ -417,3 +417,35 @@ export async function completeLesson(req, res) {
   const populated = await populateLesson(Lesson.findById(req.params.id));
   res.json(populated);
 }
+
+export async function listVehicles(req, res) {
+  const vehicles = await Vehicle.find().sort('type name');
+  res.json(vehicles);
+}
+
+export async function createVehicle(req, res) {
+  const { name, type, registrationNo, transmission } = req.body ?? {};
+  if (!name?.trim() || !type || !registrationNo?.trim()) {
+    throw httpError(400, 'Name, type, and registration number are required');
+  }
+  const vehicle = await Vehicle.create({
+    name: name.trim(),
+    type,
+    registrationNo: registrationNo.trim().toUpperCase(),
+    transmission: transmission || (type === 'scooter' ? 'automatic' : 'manual'),
+    active: true,
+  });
+  res.status(201).json(vehicle);
+}
+
+export async function toggleVehicle(req, res) {
+  const vehicle = await Vehicle.findById(req.params.id);
+  if (!vehicle) throw httpError(404, 'Vehicle not found');
+  if (typeof req.body?.active === 'boolean') {
+    vehicle.active = req.body.active;
+  } else {
+    vehicle.active = !vehicle.active;
+  }
+  await vehicle.save();
+  res.json(vehicle);
+}

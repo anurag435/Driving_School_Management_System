@@ -24,11 +24,12 @@ const EMPTY = {
   trialAt: '',
 };
 
-export default function Enquiries() {
+export default function Enquiries({ onChanged }) {
   const [list, setList] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const fail = (err) =>
     setError(
@@ -43,6 +44,11 @@ export default function Enquiries() {
 
   const set = (key, value) => setForm({ ...form, [key]: value });
 
+  const flash = (msg) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(''), 3000);
+  };
+
   const add = async (e) => {
     e.preventDefault();
     setError('');
@@ -50,6 +56,7 @@ export default function Enquiries() {
       const trialAt = form.trialAt && new Date(form.trialAt).toISOString();
       await api.post('/enquiries', { ...form, trialAt });
       setForm(EMPTY);
+      flash('Enquiry added.');
       load();
     } catch (err) {
       fail(err);
@@ -60,6 +67,31 @@ export default function Enquiries() {
     setError('');
     try {
       await api.post(`/enquiries/${id}/enrol`);
+      flash('Learner enrolled! Ready to book lessons.');
+      load();
+      onChanged?.();
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const updateStatus = async (id, status) => {
+    setError('');
+    try {
+      await api.patch(`/enquiries/${id}`, { status });
+      flash(`Status updated to ${status}.`);
+      load();
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const remove = async (id, name) => {
+    if (!window.confirm(`Delete enquiry for ${name}?`)) return;
+    setError('');
+    try {
+      await api.delete(`/enquiries/${id}`);
+      flash('Enquiry deleted.');
       load();
     } catch (err) {
       fail(err);
@@ -67,19 +99,20 @@ export default function Enquiries() {
   };
 
   const shown = list.filter((x) =>
-    `${x.name} ${x.phone}`.toLowerCase().includes(search.toLowerCase())
+    `${x.name} ${x.phone} ${x.pickupAddress || ''}`.toLowerCase().includes(search.toLowerCase())
   );
   const count = (status) => list.filter((x) => x.status === status).length;
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-4">
         {[
           ['Total enquiries', list.length],
+          ['New leads', count('new')],
           ['On trial', count('trial')],
           ['Enrolled', count('enrolled')],
         ].map(([label, value]) => (
-          <div key={label} className="card border-t-4 border-t-eggplant-700">
+          <div key={label} className="card border-t-4 border-t-eggplant-700 hover:-translate-y-0.5">
             <p className="text-sm font-medium text-slate-500">{label}</p>
             <p className="mt-1 text-3xl font-extrabold text-eggplant-900">{value}</p>
           </div>
@@ -91,8 +124,13 @@ export default function Enquiries() {
           {error}
         </p>
       )}
+      {notice && (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800">
+          {notice}
+        </p>
+      )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[360px_1fr]">
+      <div className="grid items-start gap-6 lg:grid-cols-[340px_1fr]">
         <form onSubmit={add} className="card space-y-3">
           <h2 className="text-lg font-bold text-eggplant-900">New enquiry</h2>
           <input
@@ -119,7 +157,7 @@ export default function Enquiries() {
           </select>
           <input
             className="input"
-            placeholder="Pick-up address"
+            placeholder="Pick-up address (Pune area)"
             value={form.pickupAddress}
             onChange={(e) => set('pickupAddress', e.target.value)}
           />
@@ -146,8 +184,8 @@ export default function Enquiries() {
 
         <div className="card">
           <input
-            className="input"
-            placeholder="Search name or phone"
+            className="input mb-2"
+            placeholder="Search name, phone, or area"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -156,24 +194,49 @@ export default function Enquiries() {
           )}
           <ul className="divide-y divide-eggplant-50">
             {shown.map((x) => (
-              <li key={x._id} className="flex items-center justify-between gap-3 py-4">
+              <li
+                key={x._id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-2 py-4 transition hover:bg-eggplant-50/60"
+              >
                 <div>
                   <p className="font-semibold text-eggplant-900">{x.name}</p>
                   <p className="text-sm text-slate-500">
                     {x.phone} · {COURSES[x.course]}
-                    {x.trialAt && ` · trial ${new Date(x.trialAt).toLocaleString('en-IN')}`}
+                    {x.pickupAddress && ` · ${x.pickupAddress}`}
                   </p>
+                  {x.trialAt && (
+                    <p className="mt-0.5 text-xs text-eggplant-700">
+                      Trial: {new Date(x.trialAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${BADGE[x.status]}`}
-                  >
-                    {x.status}
-                  </span>
-                  {x.status !== 'enrolled' && (
-                    <button onClick={() => enrol(x._id)} className="btn !py-1.5 text-sm">
-                      Enrol
-                    </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {x.status === 'enrolled' ? (
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${BADGE.enrolled}`}>
+                      enrolled
+                    </span>
+                  ) : (
+                    <>
+                      <select
+                        aria-label={`Status for ${x.name}`}
+                        value={x.status}
+                        onChange={(e) => updateStatus(x._id, e.target.value)}
+                        className="cursor-pointer rounded-full border border-eggplant-200 bg-white px-2.5 py-1 text-xs font-semibold capitalize text-eggplant-800 outline-none transition hover:border-eggplant-500"
+                      >
+                        <option value="new">new</option>
+                        <option value="trial">trial</option>
+                        <option value="lost">lost</option>
+                      </select>
+                      <button onClick={() => enrol(x._id)} className="btn !px-3 !py-1.5 text-xs">
+                        Enrol
+                      </button>
+                      <button
+                        onClick={() => remove(x._id, x.name)}
+                        className="cursor-pointer rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 hover:text-red-700"
+                      >
+                        Delete
+                      </button>
+                    </>
                   )}
                 </div>
               </li>

@@ -57,24 +57,52 @@ export default function AuthPage({ mode }) {
 
   return (
     <div className="grid min-h-screen bg-white md:grid-cols-2">
-      <div className="hidden flex-col justify-center bg-gradient-to-br from-eggplant-900 via-eggplant-800 to-eggplant-600 p-12 text-white md:flex">
-        <span className="mb-4 inline-flex w-fit items-center rounded-full bg-white/15 px-3 py-1 text-xs font-semibold tracking-wide uppercase">
-          Pune · 6 AM – 8 PM
+      <div className="hidden flex-col justify-center bg-gradient-to-br from-eggplant-950 via-eggplant-800 to-eggplant-600 p-14 text-white md:flex">
+        <span className="mb-6 inline-flex w-fit items-center rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-xs font-semibold tracking-[0.18em] text-eggplant-50 uppercase backdrop-blur-sm">
+          Pune · 6 AM – 8 PM IST
         </span>
-        <h1 className="text-5xl font-extrabold tracking-tight">FirstGear</h1>
-        <p className="mt-4 max-w-md text-lg text-eggplant-100">
-          From your first call to your driving licence — book car and scooter lessons with zero scheduling conflicts.
+        <h1 className="font-display text-6xl font-bold leading-tight tracking-tight text-white">
+          First<span className="italic text-eggplant-200">Gear</span>
+        </h1>
+        <p className="font-display mt-3 text-2xl font-semibold text-eggplant-100/95">
+          Master the road with calm precision.
         </p>
+        <p className="mt-5 max-w-md text-base leading-relaxed text-eggplant-100/85">
+          From your very first enquiry to your driving licence — schedule 45-minute car and 30-minute scooter sessions with atomic, conflict-free slot booking.
+        </p>
+        <div className="mt-10 grid max-w-md grid-cols-3 gap-3 border-t border-white/15 pt-6">
+          {[
+            ['45 min', 'Car lessons'],
+            ['30 min', 'Scooter lessons'],
+            ['3 hrs', 'Free reschedule'],
+          ].map(([big, small]) => (
+            <div
+              key={small}
+              className="rounded-xl border border-white/15 bg-white/5 px-3 py-3 transition duration-200 hover:border-white/35 hover:bg-white/10"
+            >
+              <p className="font-display text-xl font-bold text-white">{big}</p>
+              <p className="mt-0.5 text-xs text-eggplant-200">{small}</p>
+            </div>
+          ))}
+        </div>
       </div>
-      <div className="flex items-center justify-center bg-white p-6">
-        <div className="card w-full max-w-sm space-y-5">
+
+      <div className="flex items-center justify-center bg-eggplant-50/30 p-6">
+        <div className="w-full max-w-sm space-y-5 rounded-2xl border-2 border-eggplant-200 bg-white p-7 shadow-lg shadow-eggplant-900/5 ring-1 ring-eggplant-100/70 transition duration-200 hover:border-eggplant-300 hover:shadow-xl">
           <form onSubmit={submit} className="space-y-4">
             <div className="md:hidden">
-              <p className="text-2xl font-extrabold text-eggplant-700">FirstGear</p>
+              <p className="font-display text-3xl font-bold text-eggplant-800">FirstGear</p>
             </div>
-            <h2 className="text-2xl font-bold text-eggplant-900">
-              {isRegister ? 'Create your account' : 'Welcome back'}
-            </h2>
+            <div>
+              <h2 className="text-2xl font-bold text-eggplant-900">
+                {isRegister ? 'Create your account' : 'Welcome back'}
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {isRegister
+                  ? 'Register as a new learner to get started.'
+                  : 'Sign in with your account or pick a demo role below.'}
+              </p>
+            </div>
             {isRegister && field('name', 'text', 'Full name')}
             {field('email', 'email', 'Email')}
             {field('password', 'password', 'Password')}
@@ -93,16 +121,16 @@ export default function AuthPage({ mode }) {
               <p className="text-center text-xs font-semibold tracking-wide text-slate-500 uppercase">
                 Quick login (no signup needed)
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 {QUICK_ROLES.map(({ role, label, desc }) => (
                   <button
                     key={role}
                     type="button"
                     disabled={!!busyRole}
                     onClick={() => handleQuickLogin(role)}
-                    className="cursor-pointer rounded-xl border border-eggplant-200 bg-eggplant-50/60 px-3 py-2.5 text-left transition hover:border-eggplant-600 hover:bg-eggplant-100 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="group cursor-pointer rounded-xl border border-eggplant-200 bg-eggplant-50/60 px-3 py-2.5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-eggplant-600 hover:bg-eggplant-100 hover:shadow-sm active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <p className="text-sm font-bold text-eggplant-900">
+                    <p className="text-sm font-bold text-eggplant-900 transition group-hover:text-eggplant-700">
                       {busyRole === role ? 'Entering...' : label}
                     </p>
                     <p className="text-[11px] text-eggplant-700/80">{desc}</p>
@@ -114,7 +142,7 @@ export default function AuthPage({ mode }) {
 
           <Link
             to={isRegister ? '/login' : '/register'}
-            className="block text-center text-sm font-medium text-eggplant-700 hover:text-eggplant-900"
+            className="block text-center text-sm font-medium text-eggplant-700 transition hover:text-eggplant-900 hover:underline"
           >
             {isRegister ? 'I already have an account' : 'New learner? Register'}
           </Link>

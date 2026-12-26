@@ -8,6 +8,9 @@ import {
   moveLesson,
   cancelLesson,
   completeLesson,
+  listVehicles,
+  createVehicle,
+  toggleVehicle,
 } from '../controllers/lessonController.js';
 
 const router = Router();
@@ -15,6 +18,9 @@ router.use(protect);
 
 router.get('/meta', getMeta);
 router.get('/availability', getAvailability);
+router.get('/vehicles', allow('owner', 'office'), listVehicles);
+router.post('/vehicles', allow('owner', 'office'), createVehicle);
+router.patch('/vehicles/:id', allow('owner', 'office'), toggleVehicle);
 router.get('/', listLessons);
 router.post('/', allow('owner', 'office', 'learner'), bookLesson);
 router.patch('/:id/move', allow('owner', 'office', 'learner'), moveLesson);
