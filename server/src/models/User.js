@@ -11,6 +11,11 @@ const userSchema = new mongoose.Schema(
       enum: ['owner', 'office', 'instructor', 'learner'],
       default: 'learner',
     },
+    gender: {
+      type: String,
+      enum: ['male', 'female', 'other'],
+      default: 'other',
+    },
   },
   { timestamps: true }
 );

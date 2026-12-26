@@ -3,22 +3,31 @@ import { useAuth } from '../../context/AuthContext';
 import Enquiries from '../enquiries/Enquiries';
 import LessonsView from '../lessons/LessonsView';
 import FleetAndLearners from '../fleet/FleetAndLearners';
-import { CalendarIcon, CarIcon, ClipboardIcon, UserIcon } from '../../components/Icons';
+import OwnerDashboard from '../owner/OwnerDashboard';
+import { CalendarIcon, CarIcon, ClipboardIcon, ShieldIcon, UserIcon } from '../../components/Icons';
 import ThemeToggle from '../../components/ThemeToggle';
-
-const STAFF_TABS = [
-  { id: 'lessons', label: 'Lessons & Booking', Icon: CalendarIcon },
-  { id: 'enquiries', label: 'Enquiries & Enrolment', Icon: ClipboardIcon },
-  { id: 'fleet', label: 'Fleet, Learners & RTO', Icon: CarIcon },
-];
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
+  const isOwner = user.role === 'owner';
   const isStaff = ['owner', 'office'].includes(user.role);
-  const [tab, setTab] = useState('lessons');
+  const [tab, setTab] = useState(isOwner ? 'owner' : 'lessons');
   const [refreshKey, setRefreshKey] = useState(0);
 
   const bumpRefresh = () => setRefreshKey((k) => k + 1);
+
+  const tabs = isOwner
+    ? [
+        { id: 'owner', label: 'Owner Dashboard', Icon: ShieldIcon },
+        { id: 'lessons', label: 'Lessons & Booking', Icon: CalendarIcon },
+        { id: 'enquiries', label: 'Enquiries & Enrolment', Icon: ClipboardIcon },
+        { id: 'fleet', label: 'Fleet, Billing & RTO', Icon: CarIcon },
+      ]
+    : [
+        { id: 'lessons', label: 'Lessons & Booking', Icon: CalendarIcon },
+        { id: 'enquiries', label: 'Enquiries & Enrolment', Icon: ClipboardIcon },
+        { id: 'fleet', label: 'Fleet, Billing & RTO', Icon: CarIcon },
+      ];
 
   return (
     <div className="min-h-screen bg-navy-50/35">
@@ -51,8 +60,8 @@ export default function Dashboard() {
 
       <main className="mx-auto max-w-6xl space-y-6 p-6">
         {isStaff && (
-          <nav className="flex flex-wrap gap-2 border-b border-navy-100 pb-3">
-            {STAFF_TABS.map(({ id, label, Icon }) => (
+          <nav className="no-print flex flex-wrap gap-2 border-b border-navy-100 pb-3">
+            {tabs.map(({ id, label, Icon }) => (
               <button
                 key={id}
                 onClick={() => setTab(id)}
@@ -70,7 +79,9 @@ export default function Dashboard() {
         )}
 
         {isStaff ? (
-          tab === 'enquiries' ? (
+          tab === 'owner' && isOwner ? (
+            <OwnerDashboard refreshKey={refreshKey} />
+          ) : tab === 'enquiries' ? (
             <Enquiries onChanged={bumpRefresh} />
           ) : tab === 'fleet' ? (
             <FleetAndLearners onChanged={bumpRefresh} />

@@ -23,6 +23,7 @@ const EMPTY = {
   email: '',
   course: 'car',
   hasLearnerLicence: false,
+  prefersFemaleInstructor: false,
   pickupAddress: '',
   trialAt: '',
 };
@@ -178,6 +179,15 @@ export default function Enquiries({ onChanged }) {
             />
             Has learner’s licence
           </label>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              className="accent-amber-600"
+              checked={form.prefersFemaleInstructor}
+              onChange={(e) => set('prefersFemaleInstructor', e.target.checked)}
+            />
+            Prefers woman instructor
+          </label>
           <button className="btn w-full">Add enquiry</button>
         </form>
 
@@ -204,6 +214,11 @@ export default function Enquiries({ onChanged }) {
                     {x.pickupAddress && ` · ${x.pickupAddress}`}
                   </p>
                   {x.email && <p className="text-xs text-slate-400">{x.email}</p>}
+                  {x.prefersFemaleInstructor && (
+                    <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                      Woman instructor requested
+                    </span>
+                  )}
                   {x.trialAt && (
                     <p className="mt-0.5 text-xs font-medium text-navy-700">
                       Trial: {new Date(x.trialAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}

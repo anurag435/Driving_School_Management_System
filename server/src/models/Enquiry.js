@@ -7,6 +7,7 @@ const enquirySchema = new mongoose.Schema(
     email: { type: String, lowercase: true, trim: true },
     course: { type: String, required: true, enum: ['two-wheeler', 'car', 'car-licence', 'refresher'] },
     hasLearnerLicence: { type: Boolean, default: false },
+    prefersFemaleInstructor: { type: Boolean, default: false },
     pickupAddress: { type: String, trim: true },
     trialAt: Date,
     status: { type: String, enum: ['new', 'trial', 'enrolled', 'lost'], default: 'new' },

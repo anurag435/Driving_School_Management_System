@@ -1,4 +1,16 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
+
+const documentsSchema = new mongoose.Schema(
+  {
+    aadhaarSubmitted: { type: Boolean, default: false },
+    ageProofSubmitted: { type: Boolean, default: false },
+    llCopySubmitted: { type: Boolean, default: false },
+    photosSubmitted: { type: Boolean, default: false },
+    form1aSubmitted: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
 
 const learnerSchema = new mongoose.Schema(
   {
@@ -9,12 +21,27 @@ const learnerSchema = new mongoose.Schema(
     phone: String,
     course: String,
     fee: Number,
+    amountPaid: { type: Number, default: 0 },
     feePaid: { type: Boolean, default: false },
     lessonsTotal: Number,
     lessonsUsed: { type: Number, default: 0 },
     hasLearnerLicence: Boolean,
+    llIssuedDate: Date,
+    prefersFemaleInstructor: { type: Boolean, default: false },
     mockTestPassed: { type: Boolean, default: false },
+    mockTestScore: { type: Number, min: 0, max: 100 },
+    mockTestDate: Date,
+    mockTestRemarks: { type: String, trim: true },
     permanentLicenceDate: Date,
+    documents: { type: documentsSchema, default: () => ({}) },
+    signature: String,
+    signatureSignedAt: Date,
+    parentShareToken: {
+      type: String,
+      unique: true,
+      sparse: true,
+      default: () => crypto.randomBytes(12).toString('hex'),
+    },
     pickupAddress: String,
   },
   { timestamps: true }

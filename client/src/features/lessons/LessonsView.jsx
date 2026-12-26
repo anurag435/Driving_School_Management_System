@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import ConfirmModal from '../../components/ConfirmModal';
+import SignaturePad from '../../components/SignaturePad';
+import GstBillModal from '../payments/GstBillModal';
 import { useToast } from '../../components/Toast';
 import TimelineGrid from './TimelineGrid';
 import {
@@ -33,7 +35,16 @@ const REASON_TEXT = {
   instructor_and_vehicle_busy: 'Both busy',
 };
 
+const SKILL_FIELDS = [
+  ['steering', 'Steering'],
+  ['clutch', 'Clutch & Gear'],
+  ['traffic', 'Traffic'],
+  ['parking', 'Parking'],
+  ['signals', 'Signals'],
+];
+
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
+const formatInr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
 const tomorrowIstDate = () => {
   const istMs = Date.now() + 5.5 * 60 * 60 * 1000 + 24 * 60 * 60 * 1000;
@@ -52,6 +63,16 @@ const formatDateTimeIst = (iso) =>
     hour: '2-digit',
     minute: '2-digit',
   });
+
+const formatDateShort = (iso) =>
+  iso
+    ? new Date(iso).toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '';
 
 const formatTimeIst = (iso) =>
   new Date(iso).toLocaleTimeString('en-IN', {
@@ -110,17 +131,28 @@ export default function LessonsView({ refreshKey = 0 }) {
 
   const [meta, setMeta] = useState({ instructors: [], vehicles: [], learner: null, learners: [] });
   const [lessons, setLessons] = useState([]);
+  const [myPayments, setMyPayments] = useState([]);
   const [blocks, setBlocks] = useState([]);
   const [viewMode, setViewMode] = useState('list');
   const [timelineDate, setTimelineDate] = useState(tomorrowIstDate);
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterDate, setFilterDate] = useState('');
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [activeBill, setActiveBill] = useState(null);
+  const [showSignCard, setShowSignCard] = useState(false);
+
+  // Progress rating / complete modal state
+  const [ratingTarget, setRatingTarget] = useState(null);
+  const [ratingMode, setRatingMode] = useState('complete'); // 'complete' | 'edit'
+  const [progressNote, setProgressNote] = useState('');
+  const [skills, setSkills] = useState({ steering: 4, clutch: 4, traffic: 4, parking: 4, signals: 4 });
+  const [ratingBusy, setRatingBusy] = useState(false);
 
   // Booking form state
   const [learnerId, setLearnerId] = useState('');
   const [vehicleType, setVehicleType] = useState('car');
   const [vehicleId, setVehicleId] = useState('');
+  const [preferFemale, setPreferFemale] = useState(false);
   const [instructorId, setInstructorId] = useState('');
   const [date, setDate] = useState(tomorrowIstDate);
   const [notes, setNotes] = useState('');
@@ -153,11 +185,16 @@ export default function LessonsView({ refreshKey = 0 }) {
     try {
       const reqs = [api.get('/lessons/meta'), api.get('/lessons')];
       if (!isLearner) reqs.push(api.get('/lessons/blocks'));
-      const [metaRes, lessonsRes, blocksRes] = await Promise.all(reqs);
+      else reqs.push(api.get('/payments'));
+      const [metaRes, lessonsRes, thirdRes] = await Promise.all(reqs);
       const m = metaRes.data;
       setMeta(m);
       setLessons(lessonsRes.data);
-      if (blocksRes) setBlocks(blocksRes.data);
+      if (!isLearner) setBlocks(thirdRes.data);
+      else {
+        setMyPayments(thirdRes.data);
+        if (m.learner?.prefersFemaleInstructor) setPreferFemale(true);
+      }
       setInstructorId((prev) => prev || m.instructors[0]?._id || '');
       if (isStaff) {
         setLearnerId((prev) => prev || m.learners[0]?._id || '');
@@ -176,11 +213,23 @@ export default function LessonsView({ refreshKey = 0 }) {
     [meta.vehicles, vehicleType]
   );
 
+  const filteredInstructors = useMemo(() => {
+    if (!preferFemale) return meta.instructors;
+    const females = meta.instructors.filter((i) => i.gender === 'female');
+    return females.length > 0 ? females : meta.instructors;
+  }, [meta.instructors, preferFemale]);
+
   useEffect(() => {
     if (!filteredVehicles.some((v) => v._id === vehicleId)) {
       setVehicleId(filteredVehicles[0]?._id || '');
     }
   }, [filteredVehicles, vehicleId]);
+
+  useEffect(() => {
+    if (!filteredInstructors.some((i) => i._id === instructorId)) {
+      setInstructorId(filteredInstructors[0]?._id || '');
+    }
+  }, [filteredInstructors, instructorId]);
 
   const loadAvailability = useCallback(async () => {
     if (!canBook || !date || !vehicleType || !instructorId || !vehicleId) {
@@ -296,13 +345,37 @@ export default function LessonsView({ refreshKey = 0 }) {
     }
   };
 
-  const complete = async (lesson) => {
+  const openRatingModal = (lesson, mode) => {
+    setRatingTarget(lesson);
+    setRatingMode(mode);
+    setProgressNote(lesson.progressNote || '');
+    setSkills({
+      steering: lesson.skills?.steering || 4,
+      clutch: lesson.skills?.clutch || 4,
+      traffic: lesson.skills?.traffic || 4,
+      parking: lesson.skills?.parking || 4,
+      signals: lesson.skills?.signals || 4,
+    });
+  };
+
+  const submitRating = async (e) => {
+    e.preventDefault();
+    if (!ratingTarget) return;
+    setRatingBusy(true);
     try {
-      await api.post(`/lessons/${lesson._id}/complete`);
-      showToast('Lesson marked as completed and credited.');
+      if (ratingMode === 'complete') {
+        await api.post(`/lessons/${ratingTarget._id}/complete`, { progressNote, skills });
+        showToast('Lesson completed with skill ratings saved!');
+      } else {
+        await api.patch(`/lessons/${ratingTarget._id}/progress`, { progressNote, skills });
+        showToast('Progress note & skill ratings updated!');
+      }
+      setRatingTarget(null);
       await loadAll();
     } catch (err) {
       fail(err);
+    } finally {
+      setRatingBusy(false);
     }
   };
 
@@ -312,7 +385,37 @@ export default function LessonsView({ refreshKey = 0 }) {
       await navigator.clipboard.writeText(text);
       showToast('WhatsApp / SMS reminder copied to clipboard!');
     } catch {
-      showToast('Could not copy automatically — please copy from browser.', 'warning');
+      showToast('Could not copy automatically.', 'warning');
+    }
+  };
+
+  const copyParentLink = async (token) => {
+    if (!token) return;
+    const url = `${window.location.origin}/progress/${token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Parent Progress Report link copied!');
+    } catch {
+      showToast(url, 'warning');
+    }
+  };
+
+  const openBill = async (paymentId) => {
+    try {
+      const res = await api.get(`/payments/${paymentId}/bill`);
+      setActiveBill(res.data);
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const saveMySignature = async (dataUrl) => {
+    try {
+      await api.patch('/lessons/my-signature', { signature: dataUrl });
+      showToast('Your digital signature has been saved!');
+      loadAll();
+    } catch (err) {
+      fail(err);
     }
   };
 
@@ -349,6 +452,8 @@ export default function LessonsView({ refreshKey = 0 }) {
   const cancelTargetUnder3h =
     cancelTarget && new Date(cancelTarget.startAt).getTime() - Date.now() < THREE_HOURS_MS;
 
+  const licenceInfo = meta.learner?.licenceInfo;
+
   return (
     <div className="space-y-6">
       {/* Stats Strip */}
@@ -374,9 +479,11 @@ export default function LessonsView({ refreshKey = 0 }) {
                 {meta.learner.lessonsUsed}
               </p>
             </div>
-            <div className="card border-t-4 border-t-slate-400 hover:-translate-y-0.5">
-              <p className="text-sm font-medium text-slate-500">Cancelled</p>
-              <p className="mt-1 text-3xl font-extrabold text-navy-900">{counts.cancelled}</p>
+            <div className="card border-t-4 border-t-amber-500 hover:-translate-y-0.5">
+              <p className="text-sm font-medium text-slate-500">Fee balance due</p>
+              <p className="mt-1 text-3xl font-extrabold text-amber-700">
+                {formatInr(meta.learner.balanceDue)}
+              </p>
             </div>
           </>
         ) : (
@@ -396,18 +503,37 @@ export default function LessonsView({ refreshKey = 0 }) {
         )}
       </div>
 
-      {/* Learner RTO Readiness Progress Strip */}
+      {/* Learner RTO Readiness + Licence Dates + Parent Link + GST Bills + Signature */}
       {isLearner && meta.learner && (
-        <div className="card flex flex-wrap items-center justify-between gap-3 !py-4">
-          <div className="flex items-center gap-2">
-            <ShieldIcon className="h-5 w-5 text-navy-700" />
-            <div>
-              <p className="text-sm font-bold text-navy-900">Pune RTO Licence Readiness</p>
-              <p className="text-xs text-slate-500">
-                Complete your milestones before applying for the permanent test.
-              </p>
+        <div className="card space-y-3 !py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <ShieldIcon className="h-5 w-5 text-navy-700" />
+              <div>
+                <p className="text-sm font-bold text-navy-900">Pune RTO Licence Readiness</p>
+                <p className="text-xs text-slate-500">
+                  30-day wait from LL issue · 6-month LL validity · share progress with parents.
+                </p>
+              </div>
+            </div>
+            <div className="no-print flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => copyParentLink(meta.learner.parentShareToken)}
+                className="btn-outline inline-flex items-center gap-1.5 !px-3 !py-1.5 text-xs"
+              >
+                <CopyIcon className="h-3.5 w-3.5" /> Share with Parent
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSignCard((s) => !s)}
+                className="btn-outline !px-3 !py-1.5 text-xs"
+              >
+                {meta.learner.signature ? 'View Signature ✓' : 'Add Signature'}
+              </button>
             </div>
           </div>
+
           <div className="flex flex-wrap gap-2">
             <span
               className={`rounded-full px-3 py-1 text-xs font-semibold ${
@@ -418,6 +544,26 @@ export default function LessonsView({ refreshKey = 0 }) {
             >
               {meta.learner.hasLearnerLicence ? '✓ LL Ready' : '○ LL Pending'}
             </span>
+            {licenceInfo?.state === 'waiting' && (
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+                30-day wait: {licenceInfo.daysUntilEligible}d left (DL after {formatDateShort(licenceInfo.eligibleForPermanentAt)})
+              </span>
+            )}
+            {licenceInfo?.state === 'eligible' && (
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                ✓ DL Test Eligible (LL exp {formatDateShort(licenceInfo.llExpiresAt)})
+              </span>
+            )}
+            {licenceInfo?.state === 'expiring_soon' && (
+              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900 ring-1 ring-amber-300">
+                LL expires in {licenceInfo.daysUntilExpiry}d!
+              </span>
+            )}
+            {licenceInfo?.state === 'expired' && (
+              <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700 ring-1 ring-red-200">
+                LL Expired — renew at RTO
+              </span>
+            )}
             <span
               className={`rounded-full px-3 py-1 text-xs font-semibold ${
                 meta.learner.lessonsUsed >= learnerMinReq
@@ -426,7 +572,7 @@ export default function LessonsView({ refreshKey = 0 }) {
               }`}
             >
               {meta.learner.lessonsUsed >= learnerMinReq
-                ? `✓ ${learnerMinReq}+ Lessons Done`
+                ? `✓ ${learnerMinReq}+ Lessons`
                 : `${meta.learner.lessonsUsed}/${learnerMinReq} Lessons`}
             </span>
             <span
@@ -436,15 +582,45 @@ export default function LessonsView({ refreshKey = 0 }) {
                   : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
               }`}
             >
-              {meta.learner.mockTestPassed ? '✓ Mock Test Passed' : '○ Mock Test Pending'}
+              {meta.learner.mockTestPassed
+                ? `✓ Mock Passed (${meta.learner.mockTestScore ?? '—'}%)`
+                : meta.learner.mockTestScore !== undefined
+                ? `Mock Score: ${meta.learner.mockTestScore}%`
+                : '○ Mock Test Pending'}
             </span>
           </div>
+
+          {myPayments.length > 0 && (
+            <div className="no-print flex flex-wrap items-center gap-2 border-t border-navy-100 pt-2.5 text-xs">
+              <span className="font-semibold text-slate-500">My GST Bills:</span>
+              {myPayments.map((p) => (
+                <button
+                  key={p._id}
+                  type="button"
+                  onClick={() => openBill(p._id)}
+                  className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                >
+                  {p.invoiceNo} · {formatInr(p.totalAmount)}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {showSignCard && (
+            <div className="border-t border-navy-100 pt-3">
+              <SignaturePad
+                initialValue={meta.learner.signature}
+                label="Your Learner Digital Signature"
+                onSave={saveMySignature}
+              />
+            </div>
+          )}
         </div>
       )}
 
       {isLearner && !meta.learner && (
         <div className="card border-amber-200 bg-amber-50 text-sm text-amber-900">
-          Your account is not linked to an enrolled learner package yet. Please ask the office to link your email under <strong>Fleet, Learners & RTO</strong>, or use the quick <strong>Learner</strong> demo login to test booking immediately.
+          Your account is not linked to an enrolled learner package yet. Please ask the office to link your email under <strong>Fleet, Billing & RTO</strong>, or use the quick <strong>Learner</strong> demo login.
         </div>
       )}
 
@@ -504,6 +680,16 @@ export default function LessonsView({ refreshKey = 0 }) {
               ))}
             </div>
 
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs font-semibold text-amber-900">
+              <input
+                type="checkbox"
+                className="accent-amber-600"
+                checked={preferFemale}
+                onChange={(e) => setPreferFemale(e.target.checked)}
+              />
+              Prefer woman instructor
+            </label>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-sm font-medium text-slate-700">
                 Vehicle
@@ -528,9 +714,9 @@ export default function LessonsView({ refreshKey = 0 }) {
                   value={instructorId}
                   onChange={(e) => setInstructorId(e.target.value)}
                 >
-                  {meta.instructors.map((i) => (
+                  {filteredInstructors.map((i) => (
                     <option key={i._id} value={i._id}>
-                      {i.name}
+                      {i.name} {i.gender === 'female' ? '(F)' : ''}
                     </option>
                   ))}
                 </select>
@@ -580,9 +766,6 @@ export default function LessonsView({ refreshKey = 0 }) {
                 ? `Confirm ${vehicleType} · ${formatTimeIst(selectedStart)}`
                 : 'Select a slot to book'}
             </button>
-            <p className="text-center text-[11px] text-slate-500">
-              Free move anytime · Cancelling under 3 hours still counts as 1 used lesson.
-            </p>
           </form>
         )}
 
@@ -692,7 +875,6 @@ export default function LessonsView({ refreshKey = 0 }) {
                 </p>
               )}
 
-              {/* Clearly separated bordered cards for every lesson */}
               <ul className="space-y-3">
                 {shownLessons.map((lesson) => {
                   const under3h =
@@ -716,6 +898,11 @@ export default function LessonsView({ refreshKey = 0 }) {
                           >
                             {lesson.status}
                           </span>
+                          {lesson.reassignedFrom && (
+                            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                              Moved from {lesson.reassignedFrom.name} (breakdown)
+                            </span>
+                          )}
                           {lesson.countedOnCancel && (
                             <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
                               Late cancel (counted)
@@ -745,44 +932,71 @@ export default function LessonsView({ refreshKey = 0 }) {
                         {lesson.notes && (
                           <p className="text-xs italic text-navy-700">“{lesson.notes}”</p>
                         )}
+                        {lesson.progressNote && (
+                          <p className="mt-1 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-medium text-amber-900">
+                            Progress note: “{lesson.progressNote}”
+                          </p>
+                        )}
+                        {lesson.skills && (
+                          <div className="mt-1 flex flex-wrap gap-1.5">
+                            {SKILL_FIELDS.filter(([k]) => lesson.skills?.[k]).map(([k, label]) => (
+                              <span
+                                key={k}
+                                className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200"
+                              >
+                                {label}: {lesson.skills[k]}/5
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
-                      {lesson.status === 'booked' && (
-                        <div className="no-print flex flex-wrap items-center gap-2">
+                      <div className="no-print flex flex-wrap items-center gap-2">
+                        {lesson.status === 'booked' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => copyReminder(lesson)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-navy-700 transition hover:bg-navy-50"
+                            >
+                              <CopyIcon className="h-3.5 w-3.5" /> Reminder
+                            </button>
+                            {(isStaff || isInstructor) && (
+                              <button
+                                onClick={() => openRatingModal(lesson, 'complete')}
+                                className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                              >
+                                Complete & Rate
+                              </button>
+                            )}
+                            {canBook && (
+                              <>
+                                <button
+                                  onClick={() => openMove(lesson)}
+                                  className="btn-outline !px-3 !py-1.5 text-xs"
+                                >
+                                  Move
+                                </button>
+                                <button
+                                  onClick={() => setCancelTarget(lesson)}
+                                  className="cursor-pointer rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            )}
+                          </>
+                        )}
+                        {lesson.status === 'completed' && (isStaff || isInstructor) && (
                           <button
                             type="button"
-                            onClick={() => copyReminder(lesson)}
-                            title="Copy WhatsApp / SMS reminder"
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-navy-700 transition hover:-translate-y-0.5 hover:bg-navy-50"
+                            onClick={() => openRatingModal(lesson, 'edit')}
+                            className="btn-outline !px-3 !py-1.5 text-xs"
                           >
-                            <CopyIcon className="h-3.5 w-3.5" /> Reminder
+                            {lesson.skills ? 'Edit Rating' : '+ Rate Lesson'}
                           </button>
-                          {(isStaff || isInstructor) && (
-                            <button
-                              onClick={() => complete(lesson)}
-                              className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:-translate-y-0.5 hover:bg-emerald-100 hover:shadow-sm"
-                            >
-                              Mark complete
-                            </button>
-                          )}
-                          {canBook && (
-                            <>
-                              <button
-                                onClick={() => openMove(lesson)}
-                                className="btn-outline !px-3 !py-1.5 text-xs"
-                              >
-                                Move
-                              </button>
-                              <button
-                                onClick={() => setCancelTarget(lesson)}
-                                className="cursor-pointer rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:-translate-y-0.5 hover:bg-red-50 hover:text-red-700"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </li>
                   );
                 })}
@@ -791,6 +1005,77 @@ export default function LessonsView({ refreshKey = 0 }) {
           )}
         </div>
       </div>
+
+      {/* Instructor Progress Note & Skill Ratings Modal */}
+      {ratingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={submitRating}
+            className="animate-toast-in w-full max-w-md space-y-4 rounded-2xl border border-navy-200 bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h3 className="text-lg font-bold text-navy-900">
+                {ratingMode === 'complete' ? 'Complete & Rate Lesson' : 'Update Progress & Skills'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {ratingTarget.learner?.name} · {formatDateTimeIst(ratingTarget.startAt)} (visible to learner & parent link)
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              {SKILL_FIELDS.map(([key, label]) => (
+                <div key={key} className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-slate-700">{label}</span>
+                  <div className="flex gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setSkills((prev) => ({ ...prev, [key]: n }))}
+                        className={`h-7 w-7 cursor-pointer rounded-md text-xs font-bold transition ${
+                          skills[key] >= n
+                            ? 'bg-amber-500 text-navy-950'
+                            : 'bg-navy-50 text-slate-400 hover:bg-navy-100'
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <label className="block text-xs font-semibold text-slate-700">
+              Progress note for learner & parent
+              <textarea
+                rows={3}
+                className="input mt-1 !p-2.5 text-sm font-normal"
+                placeholder="e.g. Good lane control! Focus on clutch biting point during hill starts next class."
+                value={progressNote}
+                onChange={(e) => setProgressNote(e.target.value)}
+              />
+            </label>
+
+            <div className="flex justify-end gap-2 border-t border-navy-100 pt-3">
+              <button
+                type="button"
+                onClick={() => setRatingTarget(null)}
+                className="btn-outline !py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button disabled={ratingBusy} className="btn !py-2 text-sm">
+                {ratingBusy
+                  ? 'Saving...'
+                  : ratingMode === 'complete'
+                  ? 'Mark Complete & Save'
+                  : 'Save Rating'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Move / Reschedule Modal */}
       {moving && (
@@ -874,7 +1159,8 @@ export default function LessonsView({ refreshKey = 0 }) {
         </div>
       )}
 
-      {/* Custom Cancel Confirmation Modal */}
+      <GstBillModal bill={activeBill} onClose={() => setActiveBill(null)} />
+
       <ConfirmModal
         open={!!cancelTarget}
         title="Cancel this lesson?"

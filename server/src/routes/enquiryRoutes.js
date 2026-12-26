@@ -21,13 +21,23 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const { name, phone, email, course, hasLearnerLicence, pickupAddress, trialAt } = req.body ?? {};
+  const {
+    name,
+    phone,
+    email,
+    course,
+    hasLearnerLicence,
+    prefersFemaleInstructor,
+    pickupAddress,
+    trialAt,
+  } = req.body ?? {};
   const enquiry = await Enquiry.create({
     name,
     phone,
     email: email?.trim().toLowerCase() || undefined,
     course,
     hasLearnerLicence,
+    prefersFemaleInstructor: Boolean(prefersFemaleInstructor),
     pickupAddress,
     trialAt: trialAt || undefined,
     status: trialAt ? 'trial' : 'new',
@@ -73,7 +83,7 @@ router.post('/:id/enrol', async (req, res) => {
   if (!e) return res.status(404).json({ message: 'Enquiry not found' });
   if (e.status === 'enrolled') return res.status(409).json({ message: 'Already enrolled' });
 
-  const { name, phone, email, course, hasLearnerLicence, pickupAddress } = e;
+  const { name, phone, email, course, hasLearnerLicence, prefersFemaleInstructor, pickupAddress } = e;
 
   // Auto-link if a registered learner account matches this enquiry email
   let linkedUser = null;
@@ -93,6 +103,7 @@ router.post('/:id/enrol', async (req, res) => {
     phone,
     course,
     hasLearnerLicence,
+    prefersFemaleInstructor: Boolean(prefersFemaleInstructor),
     pickupAddress,
     ...COURSES[course],
   });

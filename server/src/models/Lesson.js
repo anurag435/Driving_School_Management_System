@@ -1,5 +1,16 @@
 import mongoose from 'mongoose';
 
+const skillsSchema = new mongoose.Schema(
+  {
+    steering: { type: Number, min: 1, max: 5 },
+    clutch: { type: Number, min: 1, max: 5 },
+    traffic: { type: Number, min: 1, max: 5 },
+    parking: { type: Number, min: 1, max: 5 },
+    signals: { type: Number, min: 1, max: 5 },
+  },
+  { _id: false }
+);
+
 const lessonSchema = new mongoose.Schema(
   {
     learner: { type: mongoose.Schema.Types.ObjectId, ref: 'Learner', required: true, index: true },
@@ -17,7 +28,11 @@ const lessonSchema = new mongoose.Schema(
     },
     cancelledAt: Date,
     countedOnCancel: { type: Boolean, default: false },
+    reassignedFrom: { type: mongoose.Schema.Types.ObjectId, ref: 'Vehicle' },
     notes: { type: String, trim: true },
+    progressNote: { type: String, trim: true },
+    skills: { type: skillsSchema, default: undefined },
+    ratedAt: Date,
   },
   { timestamps: true }
 );

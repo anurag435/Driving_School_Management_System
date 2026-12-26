@@ -4,10 +4,10 @@ import Enquiry from '../models/Enquiry.js';
 import Learner from '../models/Learner.js';
 
 export const DEMO_ACCOUNTS = {
-  owner: { name: 'FirstGear Owner', email: 'owner@firstgear.in', role: 'owner' },
-  office: { name: 'Front Desk Office', email: 'office@firstgear.in', role: 'office' },
-  instructor: { name: 'Rohan Instructor', email: 'rohan@firstgear.in', role: 'instructor' },
-  learner: { name: 'Aarav Learner', email: 'aarav@firstgear.in', role: 'learner' },
+  owner: { name: 'FirstGear Owner', email: 'owner@firstgear.in', role: 'owner', gender: 'other' },
+  office: { name: 'Front Desk Office', email: 'office@firstgear.in', role: 'office', gender: 'other' },
+  instructor: { name: 'Rohan Singh', email: 'rohan@firstgear.in', role: 'instructor', gender: 'male' },
+  learner: { name: 'Aarav Learner', email: 'aarav@firstgear.in', role: 'learner', gender: 'male' },
 };
 
 const DEMO_PASSWORD = 'Password@123';

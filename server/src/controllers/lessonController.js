@@ -16,15 +16,32 @@ import {
   istDateRange,
   parseAndValidateWindow,
 } from '../utils/bookingRules.js';
+import { attachLearnerExtras } from '../utils/licenceDates.js';
 
 const STAFF_ROLES = ['owner', 'office'];
 const isStaff = (user) => STAFF_ROLES.includes(user.role);
+const SKILL_KEYS = ['steering', 'clutch', 'traffic', 'parking', 'signals'];
+
+function sanitizeSkills(raw) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out = {};
+  let hasAny = false;
+  for (const key of SKILL_KEYS) {
+    const num = Number(raw[key]);
+    if (Number.isInteger(num) && num >= 1 && num <= 5) {
+      out[key] = num;
+      hasAny = true;
+    }
+  }
+  return hasAny ? out : undefined;
+}
 
 const populateLesson = (query) =>
   query
-    .populate('learner', 'name phone course lessonsTotal lessonsUsed pickupAddress')
-    .populate('instructor', 'name email')
-    .populate('vehicle', 'name type registrationNo transmission');
+    .populate('learner', 'name phone course lessonsTotal lessonsUsed pickupAddress parentShareToken prefersFemaleInstructor')
+    .populate('instructor', 'name email gender')
+    .populate('vehicle', 'name type registrationNo transmission')
+    .populate('reassignedFrom', 'name registrationNo');
 
 async function resolveLearnerForWrite(user, learnerId) {
   if (user.role === 'learner') {
@@ -74,7 +91,7 @@ function assertCanAccessLesson(user, lesson, learnerProfile) {
 
 export async function getMeta(req, res) {
   const [instructors, vehicles] = await Promise.all([
-    User.find({ role: 'instructor' }).select('name email').sort('name'),
+    User.find({ role: 'instructor' }).select('name email gender').sort('name'),
     Vehicle.find({ active: true }).sort('type name'),
   ]);
 
@@ -82,9 +99,11 @@ export async function getMeta(req, res) {
   let learners = [];
 
   if (req.user.role === 'learner') {
-    learner = await Learner.findOne({ user: req.user._id });
+    const found = await Learner.findOne({ user: req.user._id });
+    learner = attachLearnerExtras(found);
   } else if (isStaff(req.user)) {
-    learners = await Learner.find().populate('user', 'name email').sort('-createdAt');
+    const found = await Learner.find().populate('user', 'name email').sort('-createdAt');
+    learners = found.map(attachLearnerExtras);
   }
 
   res.json({
@@ -393,12 +412,16 @@ export async function cancelLesson(req, res) {
 }
 
 export async function completeLesson(req, res) {
+  const { progressNote, skills } = req.body ?? {};
   const existing = await Lesson.findById(req.params.id);
   if (!existing) throw httpError(404, 'Lesson not found');
   assertCanAccessLesson(req.user, existing, null);
   if (existing.status !== 'booked') {
     throw httpError(400, `Cannot complete a ${existing.status} lesson`);
   }
+
+  const cleanSkills = sanitizeSkills(skills);
+  const cleanNote = typeof progressNote === 'string' ? progressNote.trim() : undefined;
 
   const session = await mongoose.startSession();
   try {
@@ -408,6 +431,13 @@ export async function completeLesson(req, res) {
         throw httpError(400, 'Lesson is no longer booked');
       }
       lesson.status = 'completed';
+      if (cleanNote !== undefined) lesson.progressNote = cleanNote || undefined;
+      if (cleanSkills) {
+        lesson.skills = cleanSkills;
+        lesson.ratedAt = new Date();
+      } else if (cleanNote) {
+        lesson.ratedAt = new Date();
+      }
       await lesson.save({ session });
 
       await Learner.findByIdAndUpdate(
@@ -421,6 +451,25 @@ export async function completeLesson(req, res) {
   }
 
   const populated = await populateLesson(Lesson.findById(req.params.id));
+  res.json(populated);
+}
+
+export async function updateLessonProgress(req, res) {
+  const { progressNote, skills } = req.body ?? {};
+  const lesson = await Lesson.findById(req.params.id);
+  if (!lesson) throw httpError(404, 'Lesson not found');
+  assertCanAccessLesson(req.user, lesson, null);
+  if (req.user.role === 'learner') {
+    throw httpError(403, 'Only instructors or office staff can add progress ratings');
+  }
+
+  const cleanSkills = sanitizeSkills(skills);
+  if (typeof progressNote === 'string') lesson.progressNote = progressNote.trim() || undefined;
+  if (cleanSkills) lesson.skills = cleanSkills;
+  lesson.ratedAt = new Date();
+  await lesson.save();
+
+  const populated = await populateLesson(Lesson.findById(lesson._id));
   res.json(populated);
 }
 
@@ -497,25 +546,238 @@ export async function linkLearnerUser(req, res) {
 export async function toggleLearnerFee(req, res) {
   const learner = await Learner.findById(req.params.id);
   if (!learner) throw httpError(404, 'Learner not found');
-  learner.feePaid =
-    typeof req.body?.feePaid === 'boolean' ? req.body.feePaid : !learner.feePaid;
+  const nextPaid = typeof req.body?.feePaid === 'boolean' ? req.body.feePaid : !learner.feePaid;
+  learner.feePaid = nextPaid;
+  if (nextPaid && (learner.amountPaid || 0) < (learner.fee || 0)) {
+    learner.amountPaid = learner.fee || 0;
+  } else if (!nextPaid) {
+    learner.amountPaid = 0;
+  }
   await learner.save();
   const populated = await Learner.findById(learner._id).populate('user', 'name email');
-  res.json(populated);
+  res.json(attachLearnerExtras(populated));
 }
 
 export async function updateLearnerRto(req, res) {
   const learner = await Learner.findById(req.params.id);
   if (!learner) throw httpError(404, 'Learner not found');
-  const { hasLearnerLicence, mockTestPassed, permanentLicenceDate } = req.body ?? {};
+  const {
+    hasLearnerLicence,
+    llIssuedDate,
+    prefersFemaleInstructor,
+    mockTestPassed,
+    mockTestScore,
+    mockTestDate,
+    mockTestRemarks,
+    permanentLicenceDate,
+    documents,
+    signature,
+  } = req.body ?? {};
+
   if (typeof hasLearnerLicence === 'boolean') learner.hasLearnerLicence = hasLearnerLicence;
+  if (llIssuedDate !== undefined) {
+    learner.llIssuedDate = llIssuedDate ? new Date(llIssuedDate) : undefined;
+    if (learner.llIssuedDate) learner.hasLearnerLicence = true;
+  }
+  if (typeof prefersFemaleInstructor === 'boolean') {
+    learner.prefersFemaleInstructor = prefersFemaleInstructor;
+  }
   if (typeof mockTestPassed === 'boolean') learner.mockTestPassed = mockTestPassed;
+  if (mockTestScore !== undefined) {
+    learner.mockTestScore =
+      mockTestScore === '' || mockTestScore === null ? undefined : Math.min(100, Math.max(0, Number(mockTestScore)));
+  }
+  if (mockTestDate !== undefined) {
+    learner.mockTestDate = mockTestDate ? new Date(mockTestDate) : undefined;
+  }
+  if (typeof mockTestRemarks === 'string') {
+    learner.mockTestRemarks = mockTestRemarks.trim() || undefined;
+  }
   if (permanentLicenceDate !== undefined) {
     learner.permanentLicenceDate = permanentLicenceDate ? new Date(permanentLicenceDate) : undefined;
   }
+  if (documents && typeof documents === 'object') {
+    const allowedDocs = ['aadhaarSubmitted', 'ageProofSubmitted', 'llCopySubmitted', 'photosSubmitted', 'form1aSubmitted'];
+    const current = learner.documents?.toObject ? learner.documents.toObject() : { ...(learner.documents || {}) };
+    for (const k of allowedDocs) {
+      if (typeof documents[k] === 'boolean') current[k] = documents[k];
+    }
+    learner.documents = current;
+  }
+  if (typeof signature === 'string') {
+    learner.signature = signature.startsWith('data:image/') ? signature : undefined;
+    learner.signatureSignedAt = learner.signature ? new Date() : undefined;
+  }
+
   await learner.save();
   const populated = await Learner.findById(learner._id).populate('user', 'name email');
-  res.json(populated);
+  res.json(attachLearnerExtras(populated));
+}
+
+export async function saveOwnSignature(req, res) {
+  const { signature, prefersFemaleInstructor } = req.body ?? {};
+  const learner = await Learner.findOne({ user: req.user._id });
+  if (!learner) throw httpError(404, 'No enrolled learner profile linked to your account');
+
+  if (typeof signature === 'string') {
+    if (signature && !signature.startsWith('data:image/')) {
+      throw httpError(400, 'Invalid signature image');
+    }
+    learner.signature = signature || undefined;
+    learner.signatureSignedAt = signature ? new Date() : undefined;
+  }
+  if (typeof prefersFemaleInstructor === 'boolean') {
+    learner.prefersFemaleInstructor = prefersFemaleInstructor;
+  }
+  await learner.save();
+  res.json(attachLearnerExtras(learner));
+}
+
+// Breakdown handler: atomically moves affected booked lessons onto any spare active
+// vehicle of the same type (car/scooter) and blocks the broken vehicle for the range.
+export async function vehicleBreakdown(req, res) {
+  const { date, startTime = '06:00', endTime = '20:00', reason = 'Vehicle breakdown' } = req.body ?? {};
+  if (!date) throw httpError(400, 'date is required (YYYY-MM-DD)');
+
+  const brokenVehicle = await Vehicle.findById(req.params.id);
+  if (!brokenVehicle) throw httpError(404, 'Vehicle not found');
+
+  const startAt = new Date(`${date}T${startTime}:00+05:30`);
+  const endAt = new Date(`${date}T${endTime}:00+05:30`);
+  if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) {
+    throw httpError(400, 'Invalid breakdown time range');
+  }
+  if ((endAt.getTime() - startAt.getTime()) % SLOT_MS !== 0) {
+    throw httpError(400, 'Breakdown duration must be a multiple of 15 minutes');
+  }
+
+  const slotCount = (endAt.getTime() - startAt.getTime()) / SLOT_MS;
+  if (slotCount > 56) throw httpError(400, 'Breakdown range cannot exceed 14 hours');
+
+  const spareVehicles = await Vehicle.find({
+    _id: { $ne: brokenVehicle._id },
+    type: brokenVehicle.type,
+    active: true,
+  }).sort('name');
+
+  const session = await mongoose.startSession();
+  const reassigned = [];
+  const unassigned = [];
+  let createdBlockId = null;
+
+  try {
+    await session.withTransaction(async () => {
+      // Find all booked lessons on the broken vehicle overlapping [startAt, endAt)
+      const affected = await Lesson.find({
+        vehicle: brokenVehicle._id,
+        status: 'booked',
+        startAt: { $lt: endAt },
+        endAt: { $gt: startAt },
+      })
+        .populate('learner', 'name')
+        .session(session);
+
+      for (const lesson of affected) {
+        const requiredTimes = [];
+        for (let t = lesson.startAt.getTime(); t < lesson.endAt.getTime(); t += SLOT_MS) {
+          requiredTimes.push(new Date(t));
+        }
+
+        // Find first spare vehicle with zero busy slots during this lesson
+        let chosen = null;
+        for (const candidate of spareVehicles) {
+          const busy = await Slot.exists({
+            vehicle: candidate._id,
+            startAt: { $in: requiredTimes },
+          }).session(session);
+          if (!busy) {
+            chosen = candidate;
+            break;
+          }
+        }
+
+        if (chosen) {
+          await Slot.updateMany(
+            { lesson: lesson._id },
+            { $set: { vehicle: chosen._id } },
+            { session }
+          );
+          lesson.reassignedFrom = brokenVehicle._id;
+          lesson.vehicle = chosen._id;
+          await lesson.save({ session });
+          reassigned.push({
+            lessonId: lesson._id,
+            learner: lesson.learner?.name,
+            startAt: lesson.startAt,
+            newVehicle: `${chosen.name} (${chosen.registrationNo})`,
+          });
+        } else {
+          unassigned.push({
+            lessonId: lesson._id,
+            learner: lesson.learner?.name,
+            startAt: lesson.startAt,
+            reason: `No spare ${brokenVehicle.type} available`,
+          });
+        }
+      }
+
+      // Create breakdown Block on broken vehicle for any unheld 15-min slots in [startAt, endAt)
+      const [block] = await Block.create(
+        [
+          {
+            targetType: 'vehicle',
+            vehicle: brokenVehicle._id,
+            startAt,
+            endAt,
+            reason: `BREAKDOWN: ${reason.trim()}`,
+            createdBy: req.user._id,
+          },
+        ],
+        { session }
+      );
+      createdBlockId = block._id;
+
+      const existingSlots = await Slot.find({
+        vehicle: brokenVehicle._id,
+        startAt: { $gte: startAt, $lt: endAt },
+      })
+        .select('startAt')
+        .session(session);
+      const heldSet = new Set(existingSlots.map((s) => s.startAt.getTime()));
+
+      const blockSlots = [];
+      for (let i = 0; i < slotCount; i++) {
+        const t = startAt.getTime() + i * SLOT_MS;
+        if (!heldSet.has(t)) {
+          blockSlots.push({
+            block: block._id,
+            vehicle: brokenVehicle._id,
+            startAt: new Date(t),
+          });
+        }
+      }
+      if (blockSlots.length > 0) {
+        await Slot.insertMany(blockSlots, { session });
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  const block = await Block.findById(createdBlockId).populate('vehicle', 'name registrationNo type');
+  res.status(201).json({
+    block,
+    reassignedCount: reassigned.length,
+    reassigned,
+    unassignedCount: unassigned.length,
+    unassigned,
+    message:
+      reassigned.length > 0
+        ? `Moved ${reassigned.length} lesson(s) to spare ${brokenVehicle.type}(s) and blocked ${brokenVehicle.name}.`
+        : unassigned.length > 0
+        ? `Blocked free slots, but ${unassigned.length} lesson(s) had no spare ${brokenVehicle.type}.`
+        : `${brokenVehicle.name} blocked (no overlapping lessons).`,
+  });
 }
 
 export async function listBlocks(req, res) {

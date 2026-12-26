@@ -8,13 +8,16 @@ import {
   moveLesson,
   cancelLesson,
   completeLesson,
+  updateLessonProgress,
   listVehicles,
   createVehicle,
   toggleVehicle,
+  vehicleBreakdown,
   listUnlinkedUsers,
   linkLearnerUser,
   toggleLearnerFee,
   updateLearnerRto,
+  saveOwnSignature,
   listBlocks,
   createBlock,
   deleteBlock,
@@ -25,9 +28,11 @@ router.use(protect);
 
 router.get('/meta', getMeta);
 router.get('/availability', getAvailability);
+router.patch('/my-signature', allow('learner'), saveOwnSignature);
 router.get('/vehicles', allow('owner', 'office'), listVehicles);
 router.post('/vehicles', allow('owner', 'office'), createVehicle);
 router.patch('/vehicles/:id', allow('owner', 'office'), toggleVehicle);
+router.post('/vehicles/:id/breakdown', allow('owner', 'office'), vehicleBreakdown);
 router.get('/blocks', allow('owner', 'office', 'instructor'), listBlocks);
 router.post('/blocks', allow('owner', 'office'), createBlock);
 router.delete('/blocks/:id', allow('owner', 'office'), deleteBlock);
@@ -40,5 +45,6 @@ router.post('/', allow('owner', 'office', 'learner'), bookLesson);
 router.patch('/:id/move', allow('owner', 'office', 'learner'), moveLesson);
 router.post('/:id/cancel', allow('owner', 'office', 'learner'), cancelLesson);
 router.post('/:id/complete', allow('owner', 'office', 'instructor'), completeLesson);
+router.patch('/:id/progress', allow('owner', 'office', 'instructor'), updateLessonProgress);
 
 export default router;

@@ -28,7 +28,8 @@ const metaRes = await fetch(`${BASE}/lessons/meta`, {
 });
 const meta = await metaRes.json();
 
-const learner = meta.learners[0];
+const learner =
+  meta.learners.find((l) => (l.lessonsTotal || 0) - (l.lessonsUsed || 0) >= 5) || meta.learners[0];
 const instructor = meta.instructors[0];
 const vehicle = meta.vehicles.find((v) => v.type === 'car');
 
