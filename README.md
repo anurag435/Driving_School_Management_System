@@ -9,7 +9,7 @@ A full-stack MERN application built for **FirstGear (Pune)** to manage the compl
 - **Frontend (`client/`):** React 19, Vite, Tailwind CSS v4, Axios, React Router v7, HTML5 Canvas (Signature Pad)
 - **Backend (`server/`):** Node.js (ES modules), Express 5, Mongoose 9, MongoDB Atlas (replica set transactions)
 - **Auth & Security:** `bcryptjs` password hashing, `jsonwebtoken` (JWT Bearer tokens), 4-role RBAC (`owner`, `office`, `instructor`, `learner`), IDOR ownership checks, and unguessable tokens for read-only parent reports
-- **Theme:** White + Deep Navy (`#0F2942`) & Road Amber (`#D97706`) with persistent **Light & Dark Mode** (anti-flash script + `localStorage`), *Playfair Display* + *Plus Jakarta Sans*, and clean `@media print` styling
+- **Theme:** Ivory (`#F6F7F4`), Sage Green (`#3F5E4D`) & Warm Ochre (`#C27D38`) with persistent **Light & Dark Mode** (anti-flash script + `localStorage`), *Playfair Display* + *Plus Jakarta Sans*, left sidebar layout, loading skeletons, notification bell, and clean `@media print` styling
 
 ---
 

@@ -1,5 +1,5 @@
-const START_MIN = 6 * 60; // 06:00 IST
-const TOTAL_MIN = 14 * 60; // 06:00 -> 20:00 IST
+const START_MIN = 6 * 60;
+const TOTAL_MIN = 14 * 60;
 const HOURS = [6, 8, 10, 12, 14, 16, 18, 20];
 
 const istDateKey = (iso) => {
@@ -36,7 +36,7 @@ export default function TimelineGrid({ date, instructors, lessons, blocks = [] }
   return (
     <div className="space-y-3 overflow-x-auto pb-2">
       <div className="min-w-[680px]">
-        {/* Hour ruler */}
+
         <div className="mb-2 grid grid-cols-[150px_1fr] items-center gap-3">
           <span className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
             Instructor
@@ -57,7 +57,6 @@ export default function TimelineGrid({ date, instructors, lessons, blocks = [] }
           </div>
         </div>
 
-        {/* Instructor rows */}
         <div className="space-y-2.5">
           {instructors.map((inst) => {
             const rowLessons = activeLessons.filter(
@@ -78,7 +77,7 @@ export default function TimelineGrid({ date, instructors, lessons, blocks = [] }
                   </p>
                 </div>
                 <div className="relative h-12 rounded-lg border border-navy-100 bg-white">
-                  {/* subtle 2-hr gridlines */}
+
                   {HOURS.slice(1, -1).map((h) => (
                     <span
                       key={h}

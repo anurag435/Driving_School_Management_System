@@ -47,12 +47,29 @@ const SKILL_FIELDS = [
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 const formatInr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
+const todayIstDate = () => {
+  const istMs = Date.now() + 5.5 * 60 * 60 * 1000;
+  const d = new Date(istMs);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+    d.getUTCDate()
+  ).padStart(2, '0')}`;
+};
+
 const tomorrowIstDate = () => {
   const istMs = Date.now() + 5.5 * 60 * 60 * 1000 + 24 * 60 * 60 * 1000;
   const d = new Date(istMs);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
     d.getUTCDate()
   ).padStart(2, '0')}`;
+};
+
+const formatSlotLabel = (hhmm) => {
+  const [hStr, mStr] = (hhmm || '').split(':');
+  const h = Number(hStr);
+  if (Number.isNaN(h)) return hhmm;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return `${h12}:${mStr} ${suffix}`;
 };
 
 const formatDateTimeIst = (iso) =>
@@ -102,9 +119,9 @@ function SlotGrid({ slots, selectedStart, onSelect, loading }) {
             key={s.startAt}
             type="button"
             disabled={!s.available}
-            title={s.available ? `Start at ${s.label} IST` : REASON_TEXT[s.reason] || 'Unavailable'}
+            title={s.available ? `Start at ${formatSlotLabel(s.label)}` : REASON_TEXT[s.reason] || 'Unavailable'}
             onClick={() => onSelect(s.startAt)}
-            className={`cursor-pointer rounded-lg border px-2 py-2 text-xs font-semibold transition duration-150 ${
+            className={`cursor-pointer rounded-lg border px-1.5 py-2 text-[11px] font-semibold transition duration-150 ${
               active
                 ? 'border-navy-800 bg-navy-700 text-white shadow-sm'
                 : s.available
@@ -114,7 +131,7 @@ function SlotGrid({ slots, selectedStart, onSelect, loading }) {
                 : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400 line-through'
             }`}
           >
-            {s.label}
+            {formatSlotLabel(s.label)}
           </button>
         );
       })}
@@ -122,7 +139,13 @@ function SlotGrid({ slots, selectedStart, onSelect, loading }) {
   );
 }
 
-export default function LessonsView({ refreshKey = 0 }) {
+export default function LessonsView({
+  refreshKey = 0,
+  initialViewMode,
+  learnerSection,
+  dedicatedViewMode = false,
+  onOpenSection,
+}) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const isStaff = ['owner', 'office'].includes(user.role);
@@ -134,7 +157,7 @@ export default function LessonsView({ refreshKey = 0 }) {
   const [lessons, setLessons] = useState([]);
   const [myPayments, setMyPayments] = useState([]);
   const [blocks, setBlocks] = useState([]);
-  const [viewMode, setViewMode] = useState('list');
+  const [viewMode, setViewMode] = useState(initialViewMode || 'list');
   const [timelineDate, setTimelineDate] = useState(tomorrowIstDate);
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterDate, setFilterDate] = useState('');
@@ -143,14 +166,12 @@ export default function LessonsView({ refreshKey = 0 }) {
   const [payingOnline, setPayingOnline] = useState(null);
   const [showSignCard, setShowSignCard] = useState(false);
 
-  // Progress rating / complete modal state
   const [ratingTarget, setRatingTarget] = useState(null);
-  const [ratingMode, setRatingMode] = useState('complete'); // 'complete' | 'edit'
+  const [ratingMode, setRatingMode] = useState('complete');
   const [progressNote, setProgressNote] = useState('');
   const [skills, setSkills] = useState({ steering: 4, clutch: 4, traffic: 4, parking: 4, signals: 4 });
   const [ratingBusy, setRatingBusy] = useState(false);
 
-  // Booking form state
   const [learnerId, setLearnerId] = useState('');
   const [vehicleType, setVehicleType] = useState('car');
   const [vehicleId, setVehicleId] = useState('');
@@ -163,7 +184,6 @@ export default function LessonsView({ refreshKey = 0 }) {
   const [selectedStart, setSelectedStart] = useState('');
   const [bookingBusy, setBookingBusy] = useState(false);
 
-  // Move / reschedule modal state
   const [moving, setMoving] = useState(null);
   const [moveDate, setMoveDate] = useState(tomorrowIstDate);
   const [moveVehicleId, setMoveVehicleId] = useState('');
@@ -205,6 +225,10 @@ export default function LessonsView({ refreshKey = 0 }) {
       fail(err);
     }
   }, [isStaff, isLearner, fail]);
+
+  useEffect(() => {
+    if (initialViewMode) setViewMode(initialViewMode);
+  }, [initialViewMode]);
 
   useEffect(() => {
     loadAll();
@@ -274,7 +298,6 @@ export default function LessonsView({ refreshKey = 0 }) {
     loadAvailability();
   }, [loadAvailability]);
 
-  // Availability for Move modal
   useEffect(() => {
     if (!moving || !moveDate || !moveVehicleId || !moveInstructorId) {
       setMoveSlots([]);
@@ -309,7 +332,7 @@ export default function LessonsView({ refreshKey = 0 }) {
       await api.post('/lessons', payload);
       setNotes('');
       setSelectedStart('');
-      showToast('Lesson booked atomically with 15-min slot locks.');
+      showToast('Lesson booked successfully.');
       await loadAll();
       await loadAvailability();
     } catch (err) {
@@ -476,7 +499,7 @@ export default function LessonsView({ refreshKey = 0 }) {
 
   return (
     <div className="space-y-6">
-      {/* Stats Strip */}
+
       <div className="grid gap-4 sm:grid-cols-4">
         {isLearner && meta.learner ? (
           <>
@@ -499,12 +522,17 @@ export default function LessonsView({ refreshKey = 0 }) {
                 {meta.learner.lessonsUsed}
               </p>
             </div>
-            <div className="card border-t-4 border-t-amber-500 hover:-translate-y-0.5">
+            <button
+              type="button"
+              onClick={() => onOpenSection?.('rto')}
+              className="card cursor-pointer border-t-4 border-t-amber-500 text-left hover:-translate-y-0.5"
+            >
               <p className="text-sm font-medium text-slate-500">Fee balance due</p>
               <p className="mt-1 text-3xl font-extrabold text-amber-700">
                 {formatInr(meta.learner.balanceDue)}
               </p>
-            </div>
+              <p className="mt-0.5 text-[11px] font-semibold text-navy-600">View bills →</p>
+            </button>
           </>
         ) : (
           <>
@@ -523,8 +551,7 @@ export default function LessonsView({ refreshKey = 0 }) {
         )}
       </div>
 
-      {/* Learner RTO Readiness + Licence Dates + Parent Link + GST Bills + Signature */}
-      {isLearner && meta.learner && (
+      {isLearner && meta.learner && (!learnerSection || learnerSection === 'rto') && (
         <div className="card space-y-3 !py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -563,60 +590,63 @@ export default function LessonsView({ refreshKey = 0 }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                meta.learner.hasLearnerLicence
-                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                  : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
-              }`}
-            >
-              {meta.learner.hasLearnerLicence ? '✓ LL Ready' : '○ LL Pending'}
-            </span>
-            {licenceInfo?.state === 'waiting' && (
-              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-                30-day wait: {licenceInfo.daysUntilEligible}d left (DL after {formatDateShort(licenceInfo.eligibleForPermanentAt)})
-              </span>
-            )}
-            {licenceInfo?.state === 'eligible' && (
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                ✓ DL Test Eligible (LL exp {formatDateShort(licenceInfo.llExpiresAt)})
-              </span>
-            )}
-            {licenceInfo?.state === 'expiring_soon' && (
-              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900 ring-1 ring-amber-300">
-                LL expires in {licenceInfo.daysUntilExpiry}d!
-              </span>
-            )}
-            {licenceInfo?.state === 'expired' && (
-              <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700 ring-1 ring-red-200">
-                LL Expired — renew at RTO
-              </span>
-            )}
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                meta.learner.lessonsUsed >= learnerMinReq
-                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                  : 'bg-navy-50 text-navy-700 ring-1 ring-navy-200'
-              }`}
-            >
-              {meta.learner.lessonsUsed >= learnerMinReq
-                ? `✓ ${learnerMinReq}+ Lessons`
-                : `${meta.learner.lessonsUsed}/${learnerMinReq} Lessons`}
-            </span>
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                meta.learner.mockTestPassed
-                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                  : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
-              }`}
-            >
-              {meta.learner.mockTestPassed
-                ? `✓ Mock Passed (${meta.learner.mockTestScore ?? '—'}%)`
-                : meta.learner.mockTestScore !== undefined
-                ? `Mock Score: ${meta.learner.mockTestScore}%`
-                : '○ Mock Test Pending'}
-            </span>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {[
+              {
+                step: '1',
+                title: "Learner's Licence",
+                done: !!meta.learner.hasLearnerLicence,
+                sub:
+                  licenceInfo?.state === 'waiting'
+                    ? `30-day wait: ${licenceInfo.daysUntilEligible}d left`
+                    : licenceInfo?.state === 'expiring_soon'
+                    ? `Expires in ${licenceInfo.daysUntilExpiry}d`
+                    : licenceInfo?.state === 'expired'
+                    ? 'Expired — renew at RTO'
+                    : meta.learner.hasLearnerLicence
+                    ? 'Issued & verified'
+                    : 'Not issued yet',
+              },
+              {
+                step: '2',
+                title: 'Practice Lessons',
+                done: meta.learner.lessonsUsed >= learnerMinReq,
+                sub: `${meta.learner.lessonsUsed} of ${learnerMinReq} completed`,
+              },
+              {
+                step: '3',
+                title: 'Mock & RTO Test',
+                done: !!meta.learner.mockTestPassed,
+                sub: meta.learner.mockTestPassed
+                  ? `Passed (${meta.learner.mockTestScore ?? '—'}%)`
+                  : meta.learner.mockTestScore !== undefined
+                  ? `Score: ${meta.learner.mockTestScore}%`
+                  : 'Pending approval',
+              },
+            ].map((item) => (
+              <div
+                key={item.step}
+                className={`rounded-xl border p-3.5 ${
+                  item.done
+                    ? 'border-emerald-200 bg-emerald-50/60'
+                    : 'border-navy-100 bg-navy-50/40'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                      item.done
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-navy-200 text-navy-900'
+                    }`}
+                  >
+                    {item.done ? '✓' : item.step}
+                  </span>
+                  <p className="text-sm font-bold text-navy-900">{item.title}</p>
+                </div>
+                <p className="mt-1 pl-8 text-xs text-slate-600">{item.sub}</p>
+              </div>
+            ))}
           </div>
 
           {myPayments.length > 0 && (
@@ -653,13 +683,14 @@ export default function LessonsView({ refreshKey = 0 }) {
         </div>
       )}
 
+      {(!isLearner || !learnerSection || learnerSection === 'booking') && (
       <div className={`grid items-start gap-6 ${canBook ? 'lg:grid-cols-[410px_1fr]' : ''}`}>
         {canBook && (
           <form onSubmit={book} className="no-print card space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-navy-900">Book a lesson</h2>
+              <h2 className="text-lg font-bold text-navy-900">Book a session</h2>
               <p className="text-xs text-slate-500">
-                6:00 AM – 8:00 PM IST · Car 45 min · Scooter 30 min · 15-min slot lock
+                6 AM – 8 PM · Car 45 min · Scooter 30 min · Refresher 60 min
               </p>
             </div>
 
@@ -756,16 +787,42 @@ export default function LessonsView({ refreshKey = 0 }) {
               </label>
             </div>
 
-            <label className="block text-sm font-medium text-slate-700">
-              Date
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-700">Date</span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setDate(todayIstDate())}
+                    className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
+                      date === todayIstDate()
+                        ? 'bg-navy-700 text-white'
+                        : 'bg-navy-50 text-navy-800 hover:bg-navy-100'
+                    }`}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDate(tomorrowIstDate())}
+                    className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
+                      date === tomorrowIstDate()
+                        ? 'bg-navy-700 text-white'
+                        : 'bg-navy-50 text-navy-800 hover:bg-navy-100'
+                    }`}
+                  >
+                    Tomorrow
+                  </button>
+                </div>
+              </div>
               <input
                 required
                 type="date"
-                className="input mt-1 font-normal"
+                className="input font-normal"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
               />
-            </label>
+            </div>
 
             <div>
               <div className="mb-2 flex items-center justify-between">
@@ -802,14 +859,13 @@ export default function LessonsView({ refreshKey = 0 }) {
           </form>
         )}
 
-        {/* Lessons List / Visual Timeline */}
         <div className="card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-bold text-navy-900">
               {isInstructor ? 'My assigned schedule' : isLearner ? 'My lessons' : 'All lessons'}
             </h2>
             <div className="no-print flex flex-wrap items-center gap-2">
-              {!isLearner && (
+              {!isLearner && !dedicatedViewMode && (
                 <div className="inline-flex rounded-lg border border-navy-200 bg-navy-50/50 p-0.5">
                   <button
                     type="button"
@@ -910,109 +966,88 @@ export default function LessonsView({ refreshKey = 0 }) {
 
               <ul className="space-y-3">
                 {shownLessons.map((lesson) => {
-                  const under3h =
-                    lesson.status === 'booked' &&
-                    new Date(lesson.startAt).getTime() - Date.now() < THREE_HOURS_MS;
                   const accent = lesson.countedOnCancel
                     ? CARD_ACCENT.lateCancelled
                     : CARD_ACCENT[lesson.status];
+                  const avgSkill = lesson.skills
+                    ? (() => {
+                        const vals = Object.values(lesson.skills).filter((v) => typeof v === 'number');
+                        return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : null;
+                      })()
+                    : null;
                   return (
                     <li
                       key={lesson._id}
-                      className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border border-l-4 p-4 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${accent}`}
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-l-4 px-4 py-3.5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${accent} ${
+                        lesson.status === 'cancelled' ? 'opacity-75' : ''
+                      }`}
                     >
-                      <div className="space-y-1">
+                      <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-bold text-navy-900">
+                          <p className="text-sm font-bold text-navy-900">
                             {formatDateTimeIst(lesson.startAt)} – {formatTimeIst(lesson.endAt)}
                           </p>
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${STATUS_BADGE[lesson.status]}`}
                           >
-                            {lesson.status}
+                            {lesson.countedOnCancel ? 'Late cancel' : lesson.status}
                           </span>
                           {lesson.reassignedFrom && (
-                            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                              Moved from {lesson.reassignedFrom.name} (breakdown)
+                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                              Car swapped
                             </span>
                           )}
-                          {lesson.countedOnCancel && (
-                            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                              Late cancel (counted)
-                            </span>
-                          )}
-                          {under3h && (
-                            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                              &lt; 3h left
+                          {avgSkill && (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                              ★ {avgSkill}/5
                             </span>
                           )}
                         </div>
-                        <p className="text-sm text-slate-600">
-                          <span className="font-semibold capitalize text-navy-800">
-                            {lesson.vehicleType} ({lesson.durationMinutes} min)
-                          </span>
+                        <p className="truncate text-xs text-slate-600">
+                          <strong className="text-navy-900">{lesson.learner?.name}</strong>
                           {' · '}
-                          {lesson.vehicle?.name} ({lesson.vehicle?.registrationNo})
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Instructor:{' '}
-                          <strong className="text-slate-700">{lesson.instructor?.name}</strong>
+                          {lesson.instructor?.name}
                           {' · '}
-                          Learner:{' '}
-                          <strong className="text-slate-700">{lesson.learner?.name}</strong>
-                          {lesson.learner?.pickupAddress ? ` · ${lesson.learner.pickupAddress}` : ''}
+                          <span className="capitalize">{lesson.vehicleType}</span> ({lesson.durationMinutes} min)
+                          {lesson.vehicle?.name ? ` · ${lesson.vehicle.name}` : ''}
                         </p>
-                        {lesson.notes && (
-                          <p className="text-xs italic text-navy-700">“{lesson.notes}”</p>
-                        )}
-                        {lesson.progressNote && (
-                          <p className="mt-1 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-medium text-amber-900">
-                            Progress note: “{lesson.progressNote}”
+                        {(lesson.progressNote || lesson.notes) && (
+                          <p className="truncate text-xs text-slate-500">
+                            {lesson.progressNote || lesson.notes}
                           </p>
-                        )}
-                        {lesson.skills && (
-                          <div className="mt-1 flex flex-wrap gap-1.5">
-                            {SKILL_FIELDS.filter(([k]) => lesson.skills?.[k]).map(([k, label]) => (
-                              <span
-                                key={k}
-                                className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200"
-                              >
-                                {label}: {lesson.skills[k]}/5
-                              </span>
-                            ))}
-                          </div>
                         )}
                       </div>
 
-                      <div className="no-print flex flex-wrap items-center gap-2">
+                      <div className="no-print flex shrink-0 flex-wrap items-center gap-1.5">
                         {lesson.status === 'booked' && (
                           <>
                             <button
                               type="button"
                               onClick={() => copyReminder(lesson)}
+                              title="Copy reminder"
                               className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-navy-700 transition hover:bg-navy-50"
                             >
-                              <CopyIcon className="h-3.5 w-3.5" /> Reminder
+                              <CopyIcon className="h-3.5 w-3.5" /> Remind
                             </button>
                             {(isStaff || isInstructor) && (
                               <button
                                 onClick={() => openRatingModal(lesson, 'complete')}
-                                className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                                className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
                               >
-                                Complete & Rate
+                                Complete
                               </button>
                             )}
                             {canBook && (
                               <>
                                 <button
                                   onClick={() => openMove(lesson)}
-                                  className="btn-outline !px-3 !py-1.5 text-xs"
+                                  className="btn-outline !px-2.5 !py-1.5 text-xs"
                                 >
                                   Move
                                 </button>
                                 <button
                                   onClick={() => setCancelTarget(lesson)}
-                                  className="cursor-pointer rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                                  className="cursor-pointer rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50"
                                 >
                                   Cancel
                                 </button>
@@ -1024,9 +1059,9 @@ export default function LessonsView({ refreshKey = 0 }) {
                           <button
                             type="button"
                             onClick={() => openRatingModal(lesson, 'edit')}
-                            className="btn-outline !px-3 !py-1.5 text-xs"
+                            className="btn-outline !px-2.5 !py-1.5 text-xs"
                           >
-                            {lesson.skills ? 'Edit Rating' : '+ Rate Lesson'}
+                            {lesson.skills ? 'Edit note' : 'Rate'}
                           </button>
                         )}
                       </div>
@@ -1038,8 +1073,8 @@ export default function LessonsView({ refreshKey = 0 }) {
           )}
         </div>
       </div>
+      )}
 
-      {/* Instructor Progress Note & Skill Ratings Modal */}
       {ratingTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
           <form
@@ -1051,7 +1086,7 @@ export default function LessonsView({ refreshKey = 0 }) {
                 {ratingMode === 'complete' ? 'Complete & Rate Lesson' : 'Update Progress & Skills'}
               </h3>
               <p className="text-xs text-slate-500">
-                {ratingTarget.learner?.name} · {formatDateTimeIst(ratingTarget.startAt)} (visible to learner & parent link)
+                {ratingTarget.learner?.name} · {formatDateTimeIst(ratingTarget.startAt)} — optional, adjust ratings or save right away.
               </p>
             </div>
 
@@ -1110,7 +1145,6 @@ export default function LessonsView({ refreshKey = 0 }) {
         </div>
       )}
 
-      {/* Move / Reschedule Modal */}
       {moving && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/55 p-4 backdrop-blur-xs">
           <div className="animate-toast-in w-full max-w-lg space-y-4 rounded-2xl border border-navy-200 bg-white p-6 shadow-2xl">

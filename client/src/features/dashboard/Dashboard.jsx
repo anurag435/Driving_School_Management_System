@@ -4,94 +4,190 @@ import Enquiries from '../enquiries/Enquiries';
 import LessonsView from '../lessons/LessonsView';
 import FleetAndLearners from '../fleet/FleetAndLearners';
 import OwnerDashboard from '../owner/OwnerDashboard';
+import LearnersView from '../learners/LearnersView';
 import { CalendarIcon, CarIcon, ClipboardIcon, ShieldIcon, UserIcon } from '../../components/Icons';
 import ThemeToggle from '../../components/ThemeToggle';
+import NotificationBell from '../../components/NotificationBell';
+
+const SUBTITLES = {
+  owner: 'Income, dues, conversion, and monthly summary',
+  learners: 'All joined students, fees, and licence progress',
+  lessons: 'Book, move, cancel, and track daily classes',
+  enquiries: 'Track calls, walk-ins, and trial lessons',
+  fleet: 'Cars, scooters, breakdowns, and leave blocks',
+  schedule: 'Your upcoming and past assigned classes',
+  timeline: '6 AM to 8 PM daily schedule view',
+  rto: 'Your licence steps, signature, and GST bills',
+};
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
-  const isOwner = user.role === 'owner';
-  const isStaff = ['owner', 'office'].includes(user.role);
-  const [tab, setTab] = useState(isOwner ? 'owner' : 'lessons');
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  const bumpRefresh = () => setRefreshKey((k) => k + 1);
+  const role = user.role;
+  const isOwner = role === 'owner';
+  const isStaff = role === 'owner' || role === 'office';
 
   const tabs = isOwner
     ? [
-        { id: 'owner', label: 'Owner Dashboard', Icon: ShieldIcon },
+        { id: 'owner', label: 'Overview', Icon: ShieldIcon },
+        { id: 'learners', label: 'Learners', Icon: UserIcon },
         { id: 'lessons', label: 'Lessons & Booking', Icon: CalendarIcon },
-        { id: 'enquiries', label: 'Enquiries & Enrolment', Icon: ClipboardIcon },
-        { id: 'fleet', label: 'Fleet, Billing & RTO', Icon: CarIcon },
+        { id: 'enquiries', label: 'Enquiries', Icon: ClipboardIcon },
+        { id: 'fleet', label: 'Fleet & Blocks', Icon: CarIcon },
+      ]
+    : role === 'office'
+    ? [
+        { id: 'learners', label: 'Learners', Icon: UserIcon },
+        { id: 'lessons', label: 'Lessons & Booking', Icon: CalendarIcon },
+        { id: 'enquiries', label: 'Enquiries', Icon: ClipboardIcon },
+        { id: 'fleet', label: 'Fleet & Blocks', Icon: CarIcon },
+      ]
+    : role === 'instructor'
+    ? [
+        { id: 'schedule', label: 'My Schedule', Icon: CalendarIcon },
+        { id: 'timeline', label: 'Day Timeline', Icon: ClipboardIcon },
       ]
     : [
         { id: 'lessons', label: 'Lessons & Booking', Icon: CalendarIcon },
-        { id: 'enquiries', label: 'Enquiries & Enrolment', Icon: ClipboardIcon },
-        { id: 'fleet', label: 'Fleet, Billing & RTO', Icon: CarIcon },
+        { id: 'rto', label: 'Progress & Bills', Icon: ShieldIcon },
       ];
 
+  const [tab, setTab] = useState(tabs[0].id);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const bumpRefresh = () => setRefreshKey((k) => k + 1);
+  const activeLabel = tabs.find((t) => t.id === tab)?.label || 'Dashboard';
+
+  const selectTab = (id) => {
+    setTab(id);
+    setSidebarOpen(false);
+  };
+
   return (
-    <div className="min-h-screen bg-navy-50/35">
-      <header className="sticky top-0 z-30 border-b border-navy-100 border-t-2 border-t-amber-500 bg-white/95 px-6 py-3.5 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
+    <div className="flex min-h-screen bg-[#f6f7f4]">
+      {sidebarOpen && (
+        <div
+          className="no-print fixed inset-0 z-40 bg-black/40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <aside
+        className={`no-print fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-navy-200 bg-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-navy-100 px-5 py-4">
           <div className="flex items-center gap-3">
-            <span className="font-display flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-navy-900 to-navy-600 text-sm font-bold text-white shadow-sm ring-2 ring-amber-500/70 transition hover:scale-105">
+            <span className="font-display flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-navy-800 to-navy-500 text-sm font-bold text-white shadow-sm ring-2 ring-[#c27d38]/70">
               FG
             </span>
             <div>
               <p className="font-display text-lg font-bold leading-tight text-navy-900">
-                First<span className="italic text-amber-600">Gear</span>
+                First<span className="italic text-[#c27d38]">Gear</span>
               </p>
               <p className="text-[11px] text-slate-500">Pune Driving School</p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-navy-50 lg:hidden"
+          >
+            ✕
+          </button>
+        </div>
 
-          <div className="flex items-center gap-2.5">
-            <ThemeToggle />
-            <span className="hidden items-center gap-1.5 rounded-full border border-navy-200 bg-navy-50 px-3 py-1 text-xs font-semibold text-navy-800 sm:inline-flex">
-              <UserIcon className="h-3.5 w-3.5 text-navy-600" />
-              {user.name} · <span className="capitalize">{user.role}</span>
-            </span>
-            <button onClick={logout} className="btn-outline !py-1.5 text-sm">
+        <nav className="flex-1 space-y-1 p-3">
+          {tabs.map(({ id, label, Icon }) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                onClick={() => selectTab(id)}
+                className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition duration-150 ${
+                  active
+                    ? 'bg-navy-700 text-white shadow-sm'
+                    : 'text-navy-800 hover:bg-navy-50 hover:text-navy-900'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-navy-100 p-4">
+          <div className="rounded-xl border border-navy-100 bg-navy-50/60 p-3">
+            <p className="truncate text-xs font-bold text-navy-900">{user.name}</p>
+            <p className="text-[11px] capitalize text-slate-500">{role}</p>
+            <button onClick={logout} className="btn-outline mt-2.5 w-full !py-1.5 text-xs">
               Log out
             </button>
           </div>
         </div>
-      </header>
+      </aside>
 
-      <main className="mx-auto max-w-6xl space-y-6 p-6">
-        {isStaff && (
-          <nav className="no-print flex flex-wrap gap-2 border-b border-navy-100 pb-3">
-            {tabs.map(({ id, label, Icon }) => (
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 border-b border-navy-200 border-t-2 border-t-[#c27d38] bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
               <button
-                key={id}
-                onClick={() => setTab(id)}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition duration-200 ${
-                  tab === id
-                    ? 'bg-navy-700 text-white shadow-sm'
-                    : 'bg-white text-navy-800 ring-1 ring-navy-100 hover:-translate-y-0.5 hover:bg-navy-50 hover:ring-navy-300'
-                }`}
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open menu"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-navy-200 bg-white text-navy-800 hover:bg-navy-50 lg:hidden"
               >
-                <Icon className="h-4 w-4" />
-                {label}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
+                  <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
+                </svg>
               </button>
-            ))}
-          </nav>
-        )}
+              <div>
+                <p className="font-display text-lg font-bold leading-tight text-navy-900">
+                  {activeLabel}
+                </p>
+                <p className="hidden text-[11px] text-slate-500 sm:block">
+                  {SUBTITLES[tab] || 'Pune Driving School'}
+                </p>
+              </div>
+            </div>
 
-        {isStaff ? (
-          tab === 'owner' && isOwner ? (
-            <OwnerDashboard refreshKey={refreshKey} />
-          ) : tab === 'enquiries' ? (
-            <Enquiries onChanged={bumpRefresh} />
-          ) : tab === 'fleet' ? (
-            <FleetAndLearners onChanged={bumpRefresh} />
+            <div className="flex items-center gap-2">
+              <NotificationBell refreshKey={refreshKey} />
+              <ThemeToggle />
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 sm:p-6">
+          {isStaff ? (
+            tab === 'owner' && isOwner ? (
+              <OwnerDashboard refreshKey={refreshKey} />
+            ) : tab === 'learners' ? (
+              <LearnersView refreshKey={refreshKey} onChanged={bumpRefresh} />
+            ) : tab === 'enquiries' ? (
+              <Enquiries onChanged={bumpRefresh} />
+            ) : tab === 'fleet' ? (
+              <FleetAndLearners onChanged={bumpRefresh} />
+            ) : (
+              <LessonsView refreshKey={refreshKey} />
+            )
+          ) : role === 'instructor' ? (
+            <LessonsView
+              refreshKey={refreshKey}
+              initialViewMode={tab === 'timeline' ? 'timeline' : 'list'}
+              dedicatedViewMode
+            />
           ) : (
-            <LessonsView refreshKey={refreshKey} />
-          )
-        ) : (
-          <LessonsView refreshKey={refreshKey} />
-        )}
-      </main>
+            <LessonsView
+              refreshKey={refreshKey}
+              learnerSection={tab === 'rto' ? 'rto' : 'booking'}
+              onOpenSection={(s) => selectTab(s === 'rto' ? 'rto' : 'lessons')}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }

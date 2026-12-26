@@ -58,21 +58,21 @@ export default function AuthPage({ mode }) {
 
   return (
     <div className="grid min-h-screen bg-white md:grid-cols-2">
-      <div className="hidden flex-col justify-center bg-gradient-to-br from-navy-950 via-navy-800 to-navy-600 p-14 text-white md:flex">
-        <span className="mb-6 inline-flex w-fit items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/15 px-4 py-1.5 text-xs font-semibold tracking-[0.18em] text-amber-200 uppercase backdrop-blur-sm">
-          <span className="h-2 w-2 rounded-full bg-amber-400" />
+      <div className="hidden flex-col justify-center bg-gradient-to-br from-navy-900 via-navy-700 to-navy-500 p-14 text-white md:flex">
+        <span className="mb-6 inline-flex w-fit items-center gap-2 rounded-full border border-[#c27d38]/50 bg-[#c27d38]/20 px-4 py-1.5 text-xs font-semibold tracking-[0.18em] text-[#f5dec4] uppercase backdrop-blur-sm">
+          <span className="h-2 w-2 rounded-full bg-[#d4904b]" />
           Pune · 6 AM – 8 PM IST
         </span>
         <h1 className="font-display text-6xl font-bold leading-tight tracking-tight text-white">
-          First<span className="italic text-amber-400">Gear</span>
+          First<span className="italic text-[#e6b47e]">Gear</span>
         </h1>
-        <p className="font-display mt-3 text-2xl font-semibold text-navy-100/95">
+        <p className="font-display mt-3 text-2xl font-semibold text-navy-50/95">
           Master the road with calm precision.
         </p>
-        <p className="mt-5 max-w-md text-base leading-relaxed text-navy-100/85">
-          From your very first enquiry to your driving licence — schedule 45-minute car and 30-minute scooter sessions with atomic, conflict-free slot booking.
+        <p className="mt-5 max-w-md text-base leading-relaxed text-navy-100/90">
+          From your very first enquiry to your driving licence — schedule 45-minute car, 30-minute scooter, and 60-minute refresher sessions with conflict-free slot booking.
         </p>
-        <div className="mt-10 grid max-w-md grid-cols-3 gap-3 border-t border-white/15 pt-6">
+        <div className="mt-10 grid max-w-md grid-cols-3 gap-3 border-t border-white/20 pt-6">
           {[
             ['45 min', 'Car lessons'],
             ['30 min', 'Scooter lessons'],
@@ -80,16 +80,16 @@ export default function AuthPage({ mode }) {
           ].map(([big, small]) => (
             <div
               key={small}
-              className="rounded-xl border border-white/15 border-b-2 border-b-amber-500/70 bg-white/5 px-3 py-3 transition duration-200 hover:border-amber-400/60 hover:bg-white/10"
+              className="rounded-xl border border-white/20 border-b-2 border-b-[#c27d38] bg-white/10 px-3 py-3 transition duration-200 hover:border-[#e6b47e]/60 hover:bg-white/15"
             >
               <p className="font-display text-xl font-bold text-white">{big}</p>
-              <p className="mt-0.5 text-xs text-amber-200/90">{small}</p>
+              <p className="mt-0.5 text-xs text-navy-100">{small}</p>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="relative flex items-center justify-center bg-[#f8fafc] p-6">
+      <div className="relative flex items-center justify-center bg-[#f6f7f4] p-6">
         <div className="absolute top-4 right-4">
           <ThemeToggle />
         </div>

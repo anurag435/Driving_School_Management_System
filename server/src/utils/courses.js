@@ -43,8 +43,8 @@ export const COURSES = {
     id: 'car-licence',
     label: 'Car + Licence',
     fee: 10500,
-    schoolFee: 9500, // Taxable under 18% GST
-    govtFee: 1000, // Pass-through Government RTO fee (0% GST, shown separately on bill)
+    schoolFee: 9500,
+    govtFee: 1000,
     lessonsTotal: 20,
     lessonDurationMinutes: 45,
     vehicleType: 'car',

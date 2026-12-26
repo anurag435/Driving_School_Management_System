@@ -28,7 +28,6 @@ export async function ensureDemoUser(role) {
     user = await User.create({ ...spec, password: DEMO_PASSWORD });
   }
 
-  // Ensure demo vehicles exist so lesson booking works right away on fresh DBs
   const vehicleCount = await Vehicle.countDocuments();
   if (vehicleCount === 0) {
     await Vehicle.insertMany(DEFAULT_VEHICLES, { ordered: false }).catch(() => {});

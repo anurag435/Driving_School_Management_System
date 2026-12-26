@@ -1,7 +1,3 @@
-// Fires 5 simultaneous POST /api/lessons requests for the exact same slot.
-// Expected proof: exactly 1 succeeds (201) and 4 fail (409 Conflict).
-// Requires the server to be running on http://127.0.0.1:5000.
-
 const BASE = 'http://127.0.0.1:5000/api';
 
 const postJson = async (path, body, token) => {
@@ -65,7 +61,6 @@ const conflicts = results.filter((r) => r.status === 409);
 
 console.log(`\nSummary: ${winners.length} booked (201), ${conflicts.length} rejected (409 Conflict).`);
 
-// Clean up winning booking (> 3h ahead so lessonsUsed stays unchanged)
 for (const w of winners) {
   await postJson(`/lessons/${w.data._id}/cancel`, {}, token);
   console.log(`Cleaned up test booking ${w.data._id} (slots released, credit retained).`);

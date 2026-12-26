@@ -7,7 +7,6 @@ const router = Router();
 
 const SKILL_KEYS = ['steering', 'clutch', 'traffic', 'parking', 'signals'];
 
-// Public, read-only parent progress report accessed via unguessable parentShareToken.
 router.get('/progress/:token', async (req, res) => {
   const { token } = req.params;
   if (!token || token.length < 16) {

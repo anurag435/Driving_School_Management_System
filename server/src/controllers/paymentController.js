@@ -24,7 +24,7 @@ function computeGovtPortion(learner, amount, requestedGovtFee) {
   if (requestedGovtFee !== undefined && requestedGovtFee !== '') {
     return Math.min(amount, Math.max(0, round2(Number(requestedGovtFee) || 0)));
   }
-  // Automatically split pass-through Govt RTO fee for Car + Licence if not yet accounted
+
   if ((learner.govtFee || 0) > 0 && (learner.amountPaid || 0) === 0 && amount >= learner.govtFee) {
     return learner.govtFee;
   }
@@ -129,8 +129,6 @@ export async function recordPayment(req, res) {
   res.status(201).json(populated);
 }
 
-// Simulated Razorpay-style Checkout Order (sandbox for localhost demo)
-// Swap with official Razorpay SDK `razorpay.orders.create(...)` for live production payments.
 export async function createGatewayOrder(req, res) {
   const { learnerId, amount } = req.body ?? {};
   let learner;

@@ -11,7 +11,7 @@ const paymentSchema = new mongoose.Schema(
       default: 'course_fee',
     },
     totalAmount: { type: Number, required: true, min: 1 },
-    govtFeeAmount: { type: Number, default: 0 }, // 0% GST pass-through fee shown apart
+    govtFeeAmount: { type: Number, default: 0 },
     schoolFeeAmount: { type: Number, default: 0 },
     baseAmount: { type: Number, required: true },
     gstRate: { type: Number, default: 18 },

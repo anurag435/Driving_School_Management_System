@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../api/axios';
 import { useToast } from '../../components/Toast';
+import { DashboardSkeleton } from '../../components/Skeleton';
 import GstBillModal from '../payments/GstBillModal';
 import { CopyIcon, PrinterIcon } from '../../components/Icons';
+
+const DONUT_COLORS = ['#3f5e4d', '#c27d38', '#557458', '#8fa397'];
 
 const formatInr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const COURSE_LABEL = {
@@ -117,7 +120,7 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
   };
 
   if (!data) {
-    return <p className="card py-12 text-center text-sm text-slate-500">Loading owner analytics...</p>;
+    return <DashboardSkeleton cards={4} />;
   }
 
   const {
@@ -181,7 +184,6 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
         </div>
       </div>
 
-      {/* Top KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="card border-t-4 border-t-emerald-500 hover:-translate-y-0.5">
           <p className="text-sm font-medium text-slate-500">Income collected</p>
@@ -221,7 +223,6 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
         </div>
       </div>
 
-      {/* Income by Source & Payment Mode + Conversion Funnel */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card space-y-4">
           <h3 className="text-lg font-bold text-navy-900">Where Money Came From</h3>
@@ -234,15 +235,45 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
             ))}
           </div>
           <div className="border-t border-navy-100 pt-3">
-            <h4 className="mb-2 text-xs font-semibold text-slate-500 uppercase">By Payment Mode</h4>
-            <div className="grid grid-cols-4 gap-2 text-center text-xs">
-              {Object.entries(byMethod).map(([mode, amount]) => (
-                <div key={mode} className="rounded-lg border border-navy-100 bg-white px-2 py-2">
-                  <p className="font-semibold uppercase text-slate-500">{mode}</p>
-                  <p className="font-bold text-navy-900">{formatInr(amount)}</p>
+            <h4 className="mb-3 text-xs font-semibold text-slate-500 uppercase">By Payment Mode</h4>
+            {(() => {
+              const entries = Object.entries(byMethod);
+              const totalMode = entries.reduce((s, [, v]) => s + (v || 0), 0);
+              let cursor = 0;
+              const stops = entries.map(([, v], idx) => {
+                const pct = totalMode ? (v / totalMode) * 100 : 25;
+                const start = cursor;
+                cursor += pct;
+                return `${DONUT_COLORS[idx % DONUT_COLORS.length]} ${start.toFixed(1)}% ${cursor.toFixed(1)}%`;
+              });
+              const gradient = totalMode ? `conic-gradient(${stops.join(', ')})` : 'conic-gradient(#cdd8ca 0% 100%)';
+              return (
+                <div className="flex flex-wrap items-center gap-5">
+                  <div
+                    className="relative h-24 w-24 shrink-0 rounded-full"
+                    style={{ background: gradient }}
+                  >
+                    <div className="absolute inset-4 flex items-center justify-center rounded-full bg-white text-[10px] font-extrabold text-navy-900">
+                      {formatInr(totalMode)}
+                    </div>
+                  </div>
+                  <div className="grid flex-1 grid-cols-2 gap-2 text-xs">
+                    {entries.map(([mode, amount], idx) => (
+                      <div key={mode} className="flex items-center gap-2 rounded-lg border border-navy-100 bg-white px-2.5 py-2">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: DONUT_COLORS[idx % DONUT_COLORS.length] }}
+                        />
+                        <div>
+                          <p className="font-semibold uppercase text-slate-500">{mode}</p>
+                          <p className="font-bold text-navy-900">{formatInr(amount)}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
-            </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -271,23 +302,34 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
               );
             })}
           </div>
-          <div className="space-y-1.5 border-t border-navy-100 pt-3 text-xs">
-            {byCourse.map((c) => (
-              <div key={c.course} className="flex items-center justify-between rounded-lg bg-navy-50/30 px-3 py-2">
-                <span className="font-semibold text-navy-900">
-                  {COURSE_LABEL[c.course] || c.course} ({c.learners})
-                </span>
-                <span>
-                  <strong className="text-emerald-700">{formatInr(c.collected)}</strong>
-                  {c.dues > 0 && <span className="ml-2 text-amber-700">· Due {formatInr(c.dues)}</span>}
-                </span>
-              </div>
-            ))}
+          <div className="space-y-2 border-t border-navy-100 pt-3 text-xs">
+            <h4 className="text-xs font-semibold text-slate-500 uppercase">Income by Course</h4>
+            {byCourse.map((c) => {
+              const barPct = c.billed ? Math.round((c.collected / c.billed) * 100) : 0;
+              return (
+                <div key={c.course} className="space-y-1 rounded-lg bg-navy-50/40 px-3 py-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-navy-900">
+                      {COURSE_LABEL[c.course] || c.course} ({c.learners})
+                    </span>
+                    <span>
+                      <strong className="text-emerald-700">{formatInr(c.collected)}</strong>
+                      {c.dues > 0 && <span className="ml-2 text-amber-700">· Due {formatInr(c.dues)}</span>}
+                    </span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-navy-100">
+                    <div
+                      className="h-full rounded-full bg-[#3f5e4d] transition-all"
+                      style={{ width: `${barPct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      {/* Instructor Payouts (Hours Taught) + Vehicle Running Costs */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card space-y-3">
           <h3 className="text-lg font-bold text-navy-900">Instructor Payouts (Hours Taught)</h3>
@@ -394,7 +436,6 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
         </div>
       </div>
 
-      {/* Pending Dues + Recent GST Invoices */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card space-y-3">
           <h3 className="text-lg font-bold text-navy-900">Who Still Owes Us ({pendingDues.length})</h3>

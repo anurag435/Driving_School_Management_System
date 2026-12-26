@@ -42,7 +42,6 @@ export async function getOwnerOverview(req, res) {
       VehicleExpense.find(dateFilter('spentAt')).populate('vehicle', 'name registrationNo type').sort('-spentAt'),
     ]);
 
-  // 1. Conversion funnel
   const funnel = {
     total: enquiries.length,
     new: enquiries.filter((e) => e.status === 'new').length,
@@ -52,7 +51,6 @@ export async function getOwnerOverview(req, res) {
   };
   funnel.conversionRate = funnel.total ? round2((funnel.enrolled / funnel.total) * 100) : 0;
 
-  // 2. Income, GST, Govt pass-through fees & Dues
   const totalBilled = round2(learners.reduce((s, l) => s + (l.fee || 0), 0));
   const totalPaidLearners = round2(
     learners.reduce((s, l) => s + (l.amountPaid ?? (l.feePaid ? l.fee || 0 : 0)), 0)
@@ -69,20 +67,17 @@ export async function getOwnerOverview(req, res) {
     totalPaidLearners
   );
 
-  // 3. Payment mode breakdown
   const byMethod = { upi: 0, cash: 0, card: 0, bank: 0 };
   for (const p of periodPayments) {
     byMethod[p.method] = round2((byMethod[p.method] || 0) + (p.totalAmount || 0));
   }
 
-  // 4. Income source category breakdown
   const byCategory = { course_fee: 0, extra_lesson: 0, licence_service: 0, refresher: 0 };
   for (const p of periodPayments) {
     const key = p.category || 'course_fee';
     byCategory[key] = round2((byCategory[key] || 0) + (p.totalAmount || 0));
   }
 
-  // 5. Course revenue breakdown
   const byCourseMap = {};
   for (const l of learners) {
     const c = l.course || 'other';
@@ -96,7 +91,6 @@ export async function getOwnerOverview(req, res) {
     byCourseMap[c].dues = round2(Math.max(0, byCourseMap[c].billed - byCourseMap[c].collected));
   }
 
-  // 6. Pending dues list
   const pendingDues = learners
     .map((l) => {
       const paid = round2(l.amountPaid ?? (l.feePaid ? l.fee || 0 : 0));
@@ -114,14 +108,12 @@ export async function getOwnerOverview(req, res) {
     .filter((l) => l.due > 0)
     .sort((a, b) => b.due - a.due);
 
-  // 7. First-try pass rate
   const testedLearners = learners.filter((l) => l.mockTestPassed || l.mockTestScore !== undefined);
   const firstTryPassed = learners.filter((l) => l.passedOnFirstTry).length;
   const passRateFirstTry = testedLearners.length
     ? round2((firstTryPassed / testedLearners.length) * 100)
     : 0;
 
-  // 8. Instructor performance & Payout (hours taught × hourly rate)
   const instructorStats = instructors.map((inst) => {
     const assigned = lessons.filter((l) => String(l.instructor?._id) === String(inst._id));
     const completedLessons = assigned.filter((l) => l.status === 'completed');
@@ -153,7 +145,6 @@ export async function getOwnerOverview(req, res) {
     };
   });
 
-  // 9. Vehicle utilization & running costs
   const totalExpenses = round2(expenses.reduce((s, e) => s + (e.amount || 0), 0));
   const vehicleStats = vehicles.map((v) => {
     const used = lessons.filter((l) => String(l.vehicle?._id) === String(v._id));

@@ -12,7 +12,7 @@ export default function SignaturePad({ initialValue, onSave, label = 'Digital Si
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = '#0f2942';
+    ctx.strokeStyle = '#1f2924';
     ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';

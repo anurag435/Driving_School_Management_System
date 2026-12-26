@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 
-// Blocks a vehicle (maintenance) or instructor (leave) using the same 15-min Slot unique indexes.
 const blockSchema = new mongoose.Schema(
   {
     targetType: { type: String, required: true, enum: ['vehicle', 'instructor'] },

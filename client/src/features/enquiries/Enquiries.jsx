@@ -150,7 +150,6 @@ export default function Enquiries({ onChanged }) {
         ))}
       </div>
 
-      {/* Course Catalog Reference Strip */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {COURSE_CARDS.map((c) => (
           <div

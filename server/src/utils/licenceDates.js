@@ -24,9 +24,6 @@ export function computeGstBreakdown(totalAmount, gstRate = 18, govtFeeAmount = 0
   };
 }
 
-// India Motor Vehicles Act rules:
-// - 30-day mandatory waiting period from LL issue date before applying for Permanent DL
-// - 6-month validity from LL issue date
 export function computeLicenceStatus(llIssuedDate, now = new Date()) {
   if (!llIssuedDate) {
     return {

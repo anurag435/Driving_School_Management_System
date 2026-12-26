@@ -35,7 +35,7 @@ export default function ParentProgressPage() {
   }, [token]);
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] px-4 py-8">
+    <div className="min-h-screen bg-[#f6f7f4] px-4 py-8">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">

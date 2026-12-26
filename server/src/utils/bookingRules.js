@@ -1,9 +1,9 @@
 export const SLOT_MINUTES = 15;
 export const SLOT_MS = SLOT_MINUTES * 60 * 1000;
-export const OPEN_MINUTE = 6 * 60; // 06:00 IST
-export const CLOSE_MINUTE = 20 * 60; // 20:00 IST
-export const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000; // Asia/Kolkata (UTC+05:30)
-export const CANCEL_GRACE_MS = 3 * 60 * 60 * 1000; // 3 hours
+export const OPEN_MINUTE = 6 * 60;
+export const CLOSE_MINUTE = 20 * 60;
+export const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+export const CANCEL_GRACE_MS = 3 * 60 * 60 * 1000;
 
 export const DURATION_BY_TYPE = {
   car: 45,

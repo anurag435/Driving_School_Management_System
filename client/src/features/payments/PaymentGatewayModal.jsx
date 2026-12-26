@@ -5,7 +5,6 @@ import { ShieldIcon } from '../../components/Icons';
 const formatInr = (n) =>
   `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-// Sandbox Razorpay-style Checkout modal (no real money or keys needed on localhost).
 export default function PaymentGatewayModal({ learner, onClose, onPaid }) {
   const balance = Math.max(0, Number(learner?.balanceDue ?? ((learner?.fee || 0) - (learner?.amountPaid || 0))));
   const half = Math.ceil(balance / 2);
@@ -13,7 +12,7 @@ export default function PaymentGatewayModal({ learner, onClose, onPaid }) {
   const [amount, setAmount] = useState(String(balance));
   const [method, setMethod] = useState('upi');
   const [upiId, setUpiId] = useState('learner@okaxis');
-  const [step, setStep] = useState('select'); // 'select' | 'processing'
+  const [step, setStep] = useState('select');
   const [error, setError] = useState('');
 
   if (!learner) return null;
@@ -40,7 +39,6 @@ export default function PaymentGatewayModal({ learner, onClose, onPaid }) {
         amount: numericAmount,
       });
 
-      // Short realistic gateway delay for demo clarity
       await new Promise((r) => setTimeout(r, 900));
 
       const verifyRes = await api.post('/payments/gateway/verify', {
@@ -61,7 +59,7 @@ export default function PaymentGatewayModal({ learner, onClose, onPaid }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/65 p-4 backdrop-blur-xs">
       <div className="animate-toast-in w-full max-w-md overflow-hidden rounded-2xl border border-navy-200 bg-white shadow-2xl">
-        {/* Gateway Header */}
+
         <div className="flex items-center justify-between bg-gradient-to-r from-navy-900 to-navy-700 px-5 py-4 text-white">
           <div className="flex items-center gap-2.5">
             <span className="font-display flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500 text-sm font-bold text-navy-950">
@@ -135,7 +133,6 @@ export default function PaymentGatewayModal({ learner, onClose, onPaid }) {
               />
             </div>
 
-            {/* Live GST + Govt Fee Preview */}
             <div className="space-y-1 rounded-xl border border-navy-100 bg-navy-50/30 p-3 text-xs text-slate-600">
               <div className="flex justify-between">
                 <span>School fee (taxable)</span>

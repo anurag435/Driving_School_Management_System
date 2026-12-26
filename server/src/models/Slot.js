@@ -1,7 +1,5 @@
 import mongoose from 'mongoose';
 
-// One document per 15-minute block held by a booked lesson or maintenance/leave block.
-// Unique indexes guarantee neither an instructor nor a vehicle can be double-booked.
 const slotSchema = new mongoose.Schema(
   {
     lesson: { type: mongoose.Schema.Types.ObjectId, ref: 'Lesson', index: true },

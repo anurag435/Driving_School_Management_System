@@ -46,7 +46,7 @@ const ENROLLED_SEED = [
     lessonsTotal: 20,
     lessonsUsed: 2,
     hasLearnerLicence: true,
-    llIssuedDate: daysAgo(45), // Eligible for permanent DL (passed 30-day wait)
+    llIssuedDate: daysAgo(45),
     prefersFemaleInstructor: false,
     mockTestPassed: false,
     mockTestScore: 76,
@@ -67,12 +67,12 @@ const ENROLLED_SEED = [
     phone: '9822113344',
     course: 'two-wheeler',
     fee: 3500,
-    amountPaid: 2000, // PART PAYMENT demo (₹1,500 due)
+    amountPaid: 2000,
     feePaid: false,
     lessonsTotal: 10,
     lessonsUsed: 1,
     hasLearnerLicence: true,
-    llIssuedDate: daysAgo(12), // Still in 30-day mandatory waiting period
+    llIssuedDate: daysAgo(12),
     prefersFemaleInstructor: true,
     mockTestPassed: false,
     documents: {
@@ -90,7 +90,7 @@ const ENROLLED_SEED = [
     phone: '9765432199',
     course: 'car',
     fee: 7500,
-    amountPaid: 2500, // PART PAYMENT demo (₹5,000 due)
+    amountPaid: 2500,
     feePaid: false,
     lessonsTotal: 20,
     lessonsUsed: 0,
@@ -117,7 +117,7 @@ const ENROLLED_SEED = [
     lessonsTotal: 20,
     lessonsUsed: 1,
     hasLearnerLicence: true,
-    llIssuedDate: daysAgo(162), // Expiring soon (< 30 days left on 6-month validity!)
+    llIssuedDate: daysAgo(162),
     prefersFemaleInstructor: true,
     mockTestPassed: true,
     mockTestScore: 91,
@@ -159,7 +159,6 @@ await Promise.all([
   Payment.init(),
 ]);
 
-// 1. Users (+ backfill gender)
 const userMap = {};
 for (const u of SEED_USERS) {
   let doc = await User.findOne({ email: u.email });
@@ -173,7 +172,6 @@ for (const u of SEED_USERS) {
   userMap[u.email] = doc;
 }
 
-// 2. Vehicles
 const vehicleMap = {};
 for (const v of SEED_VEHICLES) {
   let doc = await Vehicle.findOne({ registrationNo: v.registrationNo });
@@ -181,7 +179,6 @@ for (const v of SEED_VEHICLES) {
   vehicleMap[v.registrationNo] = doc;
 }
 
-// 3. Enrolled learners + matching enquiries (+ backfill new fields)
 const learnerMap = {};
 for (const l of ENROLLED_SEED) {
   let enquiry = await Enquiry.findOne({ phone: l.phone });
@@ -270,7 +267,6 @@ for (const l of ENROLLED_SEED) {
   learnerMap[l.email] = learner;
 }
 
-// 4. Open / trial / lost enquiries
 for (const e of OPEN_ENQUIRIES) {
   const existing = await Enquiry.findOne({ phone: e.phone });
   if (!existing) {
@@ -281,7 +277,6 @@ for (const e of OPEN_ENQUIRIES) {
   }
 }
 
-// 5. Realistic Lessons + 15-min Slots + skill ratings on completed lessons
 const lessonSeeds = [
   {
     learner: learnerMap['aarav@firstgear.in'],
@@ -425,7 +420,6 @@ for (const item of lessonSeeds) {
   }
 }
 
-// 6. Seed GST Payments (including part payments) if none exist
 const existingPayments = await Payment.countDocuments();
 if (existingPayments === 0) {
   const paymentSeeds = [

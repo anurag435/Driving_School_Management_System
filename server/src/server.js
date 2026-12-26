@@ -10,7 +10,7 @@ import Payment from './models/Payment.js';
 import VehicleExpense from './models/VehicleExpense.js';
 
 await mongoose.connect(process.env.MONGO_URI);
-// Ensure unique/partial indexes match schemas before any transaction runs on Atlas
+
 await Promise.all([
   Vehicle.init(),
   Lesson.init(),

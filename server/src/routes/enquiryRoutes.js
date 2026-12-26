@@ -79,7 +79,6 @@ router.post('/:id/enrol', async (req, res) => {
 
   const { name, phone, email, course, hasLearnerLicence, prefersFemaleInstructor, pickupAddress } = e;
 
-  // Auto-link if a registered learner account matches this enquiry email
   let linkedUser = null;
   if (email) {
     const candidate = await User.findOne({ email: email.toLowerCase(), role: 'learner' });

@@ -5,6 +5,7 @@ import Learner from '../models/Learner.js';
 import Lesson from '../models/Lesson.js';
 import Slot from '../models/Slot.js';
 import Block from '../models/Block.js';
+import Enquiry from '../models/Enquiry.js';
 import {
   CANCEL_GRACE_MS,
   DURATION_BY_TYPE,
@@ -336,7 +337,6 @@ export async function moveLesson(req, res) {
         throw httpError(400, 'Lesson is no longer active');
       }
 
-      // Free the old 15-min slots first so overlapping reschedules of the same lesson succeed
       await Slot.deleteMany({ lesson: lesson._id }, { session });
 
       lesson.instructor = nextInstructorId;
@@ -532,6 +532,89 @@ export async function listUnlinkedUsers(req, res) {
   res.json(users);
 }
 
+export async function createLearnerDirect(req, res) {
+  const {
+    name,
+    phone,
+    email,
+    course = 'car',
+    pickupAddress,
+    hasLearnerLicence = false,
+    llIssuedDate,
+    prefersFemaleInstructor = false,
+  } = req.body ?? {};
+
+  if (!name?.trim() || !/^\d{10}$/.test(phone || '')) {
+    throw httpError(400, 'Valid name and 10-digit phone number are required');
+  }
+
+  const normalizedEmail = email?.trim().toLowerCase() || undefined;
+  const spec = getCourseSpec(course);
+
+  const session = await mongoose.startSession();
+  let createdLearnerId;
+
+  try {
+    await session.withTransaction(async () => {
+      const [enquiry] = await Enquiry.create(
+        [
+          {
+            name: name.trim(),
+            phone,
+            email: normalizedEmail,
+            course: spec.id,
+            hasLearnerLicence: Boolean(hasLearnerLicence || llIssuedDate),
+            prefersFemaleInstructor: Boolean(prefersFemaleInstructor),
+            pickupAddress: pickupAddress?.trim() || undefined,
+            status: 'enrolled',
+          },
+        ],
+        { session }
+      );
+
+      let linkedUserId;
+      if (normalizedEmail) {
+        const candidate = await User.findOne({ email: normalizedEmail, role: 'learner' }).session(session);
+        if (candidate) {
+          const alreadyLinked = await Learner.findOne({ user: candidate._id }).session(session);
+          if (!alreadyLinked) linkedUserId = candidate._id;
+        }
+      }
+
+      const [learner] = await Learner.create(
+        [
+          {
+            enquiry: enquiry._id,
+            user: linkedUserId,
+            email: normalizedEmail,
+            name: name.trim(),
+            phone,
+            course: spec.id,
+            fee: spec.fee,
+            govtFee: spec.govtFee,
+            amountPaid: 0,
+            feePaid: false,
+            lessonsTotal: spec.lessonsTotal,
+            simulatorTotal: spec.simulatorTotal,
+            hasLearnerLicence: Boolean(hasLearnerLicence || llIssuedDate),
+            llIssuedDate: llIssuedDate ? new Date(llIssuedDate) : undefined,
+            prefersFemaleInstructor: Boolean(prefersFemaleInstructor),
+            pickupAddress: pickupAddress?.trim() || undefined,
+          },
+        ],
+        { session }
+      );
+
+      createdLearnerId = learner._id;
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  const populated = await Learner.findById(createdLearnerId).populate('user', 'name email');
+  res.status(201).json(attachLearnerExtras(populated));
+}
+
 export async function linkLearnerUser(req, res) {
   const { userId } = req.body ?? {};
   const learner = await Learner.findById(req.params.id);
@@ -658,8 +741,6 @@ export async function saveOwnSignature(req, res) {
   res.json(attachLearnerExtras(learner));
 }
 
-// Breakdown handler: atomically moves affected booked lessons onto any spare active
-// vehicle of the same type (car/scooter) and blocks the broken vehicle for the range.
 export async function vehicleBreakdown(req, res) {
   const { date, startTime = '06:00', endTime = '20:00', reason = 'Vehicle breakdown' } = req.body ?? {};
   if (!date) throw httpError(400, 'date is required (YYYY-MM-DD)');
@@ -692,7 +773,7 @@ export async function vehicleBreakdown(req, res) {
 
   try {
     await session.withTransaction(async () => {
-      // Find all booked lessons on the broken vehicle overlapping [startAt, endAt)
+
       const affected = await Lesson.find({
         vehicle: brokenVehicle._id,
         status: 'booked',
@@ -708,7 +789,6 @@ export async function vehicleBreakdown(req, res) {
           requiredTimes.push(new Date(t));
         }
 
-        // Find first spare vehicle with zero busy slots during this lesson
         let chosen = null;
         for (const candidate of spareVehicles) {
           const busy = await Slot.exists({
@@ -746,7 +826,6 @@ export async function vehicleBreakdown(req, res) {
         }
       }
 
-      // Create breakdown Block on broken vehicle for any unheld 15-min slots in [startAt, endAt)
       const [block] = await Block.create(
         [
           {

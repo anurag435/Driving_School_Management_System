@@ -33,7 +33,6 @@ export async function register(req, res) {
     return res.status(409).json({ message: 'An account with this email already exists' });
   }
 
-  // Public registration always creates a learner account
   const user = await User.create({
     name: name.trim(),
     email: normalizedEmail,
