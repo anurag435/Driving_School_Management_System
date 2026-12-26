@@ -1036,10 +1036,17 @@ export default function LessonsView({
                             </button>
                             {(isStaff || isInstructor) && (
                               <button
+                                type="button"
+                                disabled={new Date(lesson.startAt).getTime() > Date.now()}
+                                title={
+                                  new Date(lesson.startAt).getTime() > Date.now()
+                                    ? 'Can only mark complete after the scheduled IST start time'
+                                    : 'Mark lesson completed'
+                                }
                                 onClick={() => openRatingModal(lesson, 'complete')}
-                                className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                                className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-emerald-50"
                               >
-                                Complete
+                                {new Date(lesson.startAt).getTime() > Date.now() ? 'Upcoming' : 'Complete'}
                               </button>
                             )}
                             {canBook && (

@@ -435,6 +435,9 @@ export async function completeLesson(req, res) {
   if (existing.status !== 'booked') {
     throw httpError(400, `Cannot complete a ${existing.status} lesson`);
   }
+  if (existing.startAt.getTime() > Date.now()) {
+    throw httpError(400, 'Cannot mark a future lesson as completed before its scheduled IST start time');
+  }
 
   const cleanSkills = sanitizeSkills(skills);
   const cleanNote = typeof progressNote === 'string' ? progressNote.trim() : undefined;

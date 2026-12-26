@@ -374,20 +374,57 @@ main > * {
 }
 
 @media print {
+  @page {
+    margin: 12mm;
+  }
+  html,
+  body,
+  html.dark body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
   header,
   aside,
   nav,
   .no-print {
     display: none !important;
   }
-  body,
-  html.dark body {
-    background: #ffffff !important;
-    background-image: none !important;
-    color: #0f172a !important;
-  }
   .card {
     box-shadow: none !important;
     border-color: #d1d5db !important;
+    break-inside: avoid;
+  }
+  body.printing-bill * {
+    visibility: hidden !important;
+  }
+  body.printing-bill .print-bill-overlay,
+  body.printing-bill .print-bill-overlay * {
+    visibility: visible !important;
+  }
+  body.printing-bill .print-bill-overlay {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    backdrop-filter: none !important;
+  }
+  body.printing-bill .print-bill-sheet {
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 1px solid #d1d5db !important;
+    box-shadow: none !important;
+    border-radius: 12px !important;
+    animation: none !important;
+  }
+  body.printing-bill .no-print,
+  body.printing-bill .no-print * {
+    display: none !important;
+    visibility: hidden !important;
   }
 }

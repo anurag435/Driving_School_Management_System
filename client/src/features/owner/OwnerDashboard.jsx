@@ -4,7 +4,7 @@ import { useToast } from '../../components/Toast';
 import { DashboardSkeleton } from '../../components/Skeleton';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import GstBillModal from '../payments/GstBillModal';
-import { CopyIcon, PrinterIcon } from '../../components/Icons';
+import { PrinterIcon } from '../../components/Icons';
 
 const DONUT_COLORS = ['#6b4223', '#b87a3e', '#91643b', '#c7a985'];
 
@@ -81,45 +81,6 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
     }
   };
 
-  const exportCsv = () => {
-    if (!data) return;
-    const lines = [
-      ['FirstGear Pune - Owner Summary', `Period: ${period}`],
-      [],
-      ['Metric', 'Value (INR / %)'],
-      ['Total Collected', data.revenue.totalCollected],
-      ['Taxable Base (School Fee)', data.revenue.baseCollected],
-      ['GST Collected (18%)', data.revenue.gstCollected],
-      ['Govt RTO Licence Fees (0% GST)', data.revenue.govtFeesCollected],
-      ['Pending Dues', data.revenue.totalDues],
-      ['Instructor Payouts', data.revenue.totalPayout],
-      ['Vehicle Running Costs', data.revenue.totalExpenses],
-      ['Enquiry Conversion %', data.funnel.conversionRate],
-      ['First-Try Pass Rate %', data.firstTry.rate],
-      [],
-      ['Course', 'Learners', 'Billed', 'Collected', 'Dues'],
-      ...data.byCourse.map((c) => [c.course, c.learners, c.billed, c.collected, c.dues]),
-      [],
-      ['Instructor', 'Hours Taught', 'Rate/hr', 'Payout', 'Avg Rating'],
-      ...data.instructorStats.map((i) => [
-        i.name,
-        i.hoursTaught,
-        i.hourlyRate,
-        i.payout,
-        i.avgRating ?? 'Unrated',
-      ]),
-    ];
-    const csv = lines.map((r) => r.map((cell) => `"${String(cell ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `firstgear-owner-report-${period}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Owner report exported as CSV!');
-  };
-
   if (!data) {
     return <DashboardSkeleton cards={4} />;
   }
@@ -142,9 +103,9 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-2xl font-bold text-navy-900">Owner Executive Dashboard</h2>
+          <h2 className="font-display text-2xl font-bold text-navy-900">Monthly Summary</h2>
           <p className="text-xs text-slate-500">
-            Exclusive to Owner role (Office receives 403 Forbidden on <code>/api/owner/overview</code>).
+            How much FirstGear earned, who still owes fees, payouts, and car costs.
           </p>
         </div>
 
@@ -168,13 +129,6 @@ export default function OwnerDashboard({ refreshKey = 0 }) {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={exportCsv}
-            className="btn-outline inline-flex items-center gap-1.5 !px-3 !py-1.5 text-xs"
-          >
-            <CopyIcon className="h-3.5 w-3.5" /> Export CSV
-          </button>
           <button
             type="button"
             onClick={() => window.print()}

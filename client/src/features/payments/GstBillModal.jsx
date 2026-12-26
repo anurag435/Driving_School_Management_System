@@ -15,9 +15,20 @@ export default function GstBillModal({ bill, onClose }) {
   const { payment, seller, summary, history } = bill;
   const govtAmt = payment.govtFeeAmount || 0;
 
+  const printBill = () => {
+    document.body.classList.add('printing-bill');
+    const cleanup = () => {
+      document.body.classList.remove('printing-bill');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 1000);
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
-      <div className="animate-toast-in max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-navy-200 bg-white p-6 shadow-2xl">
+    <div className="print-bill-overlay fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
+      <div className="print-bill-sheet animate-toast-in max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-navy-200 bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between border-b border-navy-100 pb-4">
           <div>
             <p className="font-display text-2xl font-bold text-navy-900">
@@ -155,7 +166,7 @@ export default function GstBillModal({ bill, onClose }) {
             Close
           </button>
           <button
-            onClick={() => window.print()}
+            onClick={printBill}
             className="btn inline-flex items-center gap-1.5 !py-2 text-sm"
           >
             <PrinterIcon className="h-4 w-4" /> Print GST Bill
