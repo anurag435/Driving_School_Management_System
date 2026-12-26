@@ -1,10 +1,38 @@
 @import "tailwindcss";
 
-:root { color-scheme: light; }
-body { @apply bg-slate-100 text-slate-800 antialiased; }
+@theme {
+  --color-eggplant-50: #faf5f9;
+  --color-eggplant-100: #f3e8f1;
+  --color-eggplant-200: #e5cee1;
+  --color-eggplant-300: #cca3c5;
+  --color-eggplant-400: #aa6e9f;
+  --color-eggplant-500: #834277;
+  --color-eggplant-600: #632b58;
+  --color-eggplant-700: #4a1942;
+  --color-eggplant-800: #391233;
+  --color-eggplant-900: #260c22;
+  --color-eggplant-950: #170614;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-white text-slate-800 antialiased;
+}
 
 @layer components {
-  .input { @apply w-full rounded-lg border border-slate-300 bg-white p-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200; }
-  .btn { @apply cursor-pointer rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700; }
-  .card { @apply rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200; }
+  .input {
+    @apply w-full rounded-lg border border-eggplant-200 bg-white p-3 text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-eggplant-600 focus:ring-2 focus:ring-eggplant-100;
+  }
+  .btn {
+    @apply cursor-pointer rounded-lg bg-eggplant-700 px-4 py-3 font-semibold text-white transition hover:bg-eggplant-800 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-outline {
+    @apply cursor-pointer rounded-lg border border-eggplant-200 bg-white px-4 py-2 font-semibold text-eggplant-700 transition hover:bg-eggplant-50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .card {
+    @apply rounded-2xl bg-white p-6 shadow-sm ring-1 ring-eggplant-100;
+  }
 }
