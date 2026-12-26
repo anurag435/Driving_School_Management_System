@@ -10,7 +10,8 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!localStorage.getItem('token')) return;
-    api.get('/auth/me')
+    api
+      .get('/auth/me')
       .then((res) => setUser(res.data.user))
       .catch(() => localStorage.removeItem('token'))
       .finally(() => setLoading(false));
@@ -22,13 +23,19 @@ export function AuthProvider({ children }) {
     setUser(res.data.user);
   };
 
+  const demoLogin = async (role) => {
+    const res = await api.post('/auth/demo-login', { role });
+    localStorage.setItem('token', res.data.token);
+    setUser(res.data.user);
+  };
+
   const logout = () => {
     localStorage.removeItem('token');
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, logout }}>
+    <AuthContext.Provider value={{ user, loading, signIn, demoLogin, logout }}>
       {children}
     </AuthContext.Provider>
   );

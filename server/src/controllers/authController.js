@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { DEMO_ACCOUNTS, ensureDemoUser } from '../utils/ensureDemoData.js';
 
 const toPublicUser = (user) => ({
   id: user._id,
@@ -59,4 +60,20 @@ export async function login(req, res) {
 
 export function me(req, res) {
   res.json({ user: toPublicUser(req.user) });
+}
+
+export async function demoLogin(req, res) {
+  if (process.env.NODE_ENV === 'production' && process.env.ENABLE_DEMO_LOGIN !== 'true') {
+    return res.status(403).json({ message: 'Quick demo login is disabled in production' });
+  }
+
+  const { role } = req.body ?? {};
+  if (!role || !DEMO_ACCOUNTS[role]) {
+    return res.status(400).json({
+      message: 'Role must be one of: owner, office, instructor, learner',
+    });
+  }
+
+  const user = await ensureDemoUser(role);
+  res.json({ token: signToken(user), user: toPublicUser(user) });
 }
