@@ -4,6 +4,7 @@ import Vehicle from '../models/Vehicle.js';
 import Learner from '../models/Learner.js';
 import Lesson from '../models/Lesson.js';
 import Slot from '../models/Slot.js';
+import Block from '../models/Block.js';
 import {
   CANCEL_GRACE_MS,
   DURATION_BY_TYPE,
@@ -121,14 +122,16 @@ export async function getAvailability(req, res) {
   if (vehicleId) resourceOr.push({ vehicle: vehicleId });
   if (resourceOr.length > 0) slotFilter.$or = resourceOr;
 
-  const busySlots = resourceOr.length > 0 ? await Slot.find(slotFilter).select('startAt instructor vehicle') : [];
+  const busySlots = resourceOr.length > 0 ? await Slot.find(slotFilter).select('startAt instructor vehicle block') : [];
   const busyByInstructor = new Set();
   const busyByVehicle = new Set();
+  const blockedTimes = new Set();
 
   for (const s of busySlots) {
     const t = s.startAt.getTime();
     if (instructorId && String(s.instructor) === String(instructorId)) busyByInstructor.add(t);
     if (vehicleId && String(s.vehicle) === String(vehicleId)) busyByVehicle.add(t);
+    if (s.block) blockedTimes.add(t);
   }
 
   const requiredSlots = durationMinutes / SLOT_MINUTES;
@@ -142,17 +145,20 @@ export async function getAvailability(req, res) {
   ) {
     let instructorBusy = false;
     let vehicleBusy = false;
+    let hasBlock = false;
 
     for (let i = 0; i < requiredSlots; i++) {
       const checkTime = t + i * SLOT_MS;
       if (busyByInstructor.has(checkTime)) instructorBusy = true;
       if (busyByVehicle.has(checkTime)) vehicleBusy = true;
+      if (blockedTimes.has(checkTime)) hasBlock = true;
     }
 
     const startDate = new Date(t);
     const isPast = t < now;
     let reason = null;
     if (isPast) reason = 'past';
+    else if (hasBlock) reason = 'maintenance_or_leave';
     else if (instructorBusy && vehicleBusy) reason = 'instructor_and_vehicle_busy';
     else if (instructorBusy) reason = 'instructor_busy';
     else if (vehicleBusy) reason = 'vehicle_busy';
@@ -496,4 +502,115 @@ export async function toggleLearnerFee(req, res) {
   await learner.save();
   const populated = await Learner.findById(learner._id).populate('user', 'name email');
   res.json(populated);
+}
+
+export async function updateLearnerRto(req, res) {
+  const learner = await Learner.findById(req.params.id);
+  if (!learner) throw httpError(404, 'Learner not found');
+  const { hasLearnerLicence, mockTestPassed, permanentLicenceDate } = req.body ?? {};
+  if (typeof hasLearnerLicence === 'boolean') learner.hasLearnerLicence = hasLearnerLicence;
+  if (typeof mockTestPassed === 'boolean') learner.mockTestPassed = mockTestPassed;
+  if (permanentLicenceDate !== undefined) {
+    learner.permanentLicenceDate = permanentLicenceDate ? new Date(permanentLicenceDate) : undefined;
+  }
+  await learner.save();
+  const populated = await Learner.findById(learner._id).populate('user', 'name email');
+  res.json(populated);
+}
+
+export async function listBlocks(req, res) {
+  const blocks = await Block.find()
+    .populate('vehicle', 'name registrationNo type')
+    .populate('instructor', 'name email')
+    .sort('-startAt');
+  res.json(blocks);
+}
+
+export async function createBlock(req, res) {
+  const { targetType, vehicleId, instructorId, date, startTime, endTime, reason } = req.body ?? {};
+  if (!['vehicle', 'instructor'].includes(targetType)) {
+    throw httpError(400, 'targetType must be vehicle or instructor');
+  }
+  if (!reason?.trim() || !date || !startTime || !endTime) {
+    throw httpError(400, 'date, startTime, endTime, and reason are required');
+  }
+  if (targetType === 'vehicle' && !vehicleId) throw httpError(400, 'vehicleId is required');
+  if (targetType === 'instructor' && !instructorId) throw httpError(400, 'instructorId is required');
+
+  const startAt = new Date(`${date}T${startTime}:00+05:30`);
+  const endAt = new Date(`${date}T${endTime}:00+05:30`);
+  if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) {
+    throw httpError(400, 'End time must be after start time');
+  }
+  if ((endAt.getTime() - startAt.getTime()) % SLOT_MS !== 0) {
+    throw httpError(400, 'Block duration must be a multiple of 15 minutes');
+  }
+
+  const slotCount = (endAt.getTime() - startAt.getTime()) / SLOT_MS;
+  if (slotCount > 56) {
+    throw httpError(400, 'Block cannot exceed 14 hours in one day');
+  }
+
+  const session = await mongoose.startSession();
+  let createdId;
+  try {
+    await session.withTransaction(async () => {
+      const [block] = await Block.create(
+        [
+          {
+            targetType,
+            vehicle: targetType === 'vehicle' ? vehicleId : undefined,
+            instructor: targetType === 'instructor' ? instructorId : undefined,
+            startAt,
+            endAt,
+            reason: reason.trim(),
+            createdBy: req.user._id,
+          },
+        ],
+        { session }
+      );
+
+      const slots = [];
+      for (let i = 0; i < slotCount; i++) {
+        slots.push({
+          block: block._id,
+          vehicle: targetType === 'vehicle' ? vehicleId : undefined,
+          instructor: targetType === 'instructor' ? instructorId : undefined,
+          startAt: new Date(startAt.getTime() + i * SLOT_MS),
+        });
+      }
+      await Slot.insertMany(slots, { session });
+      createdId = block._id;
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      throw httpError(
+        409,
+        'That vehicle or instructor already has a booked lesson or block in this time range.'
+      );
+    }
+    throw err;
+  } finally {
+    await session.endSession();
+  }
+
+  const populated = await Block.findById(createdId)
+    .populate('vehicle', 'name registrationNo type')
+    .populate('instructor', 'name email');
+  res.status(201).json(populated);
+}
+
+export async function deleteBlock(req, res) {
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const block = await Block.findById(req.params.id).session(session);
+      if (!block) throw httpError(404, 'Block not found');
+      await Slot.deleteMany({ block: block._id }, { session });
+      await block.deleteOne({ session });
+    });
+  } finally {
+    await session.endSession();
+  }
+  res.json({ deleted: true, id: req.params.id });
 }

@@ -5,9 +5,11 @@ import Vehicle from './models/Vehicle.js';
 import Lesson from './models/Lesson.js';
 import Slot from './models/Slot.js';
 import Learner from './models/Learner.js';
+import Block from './models/Block.js';
 
 await mongoose.connect(process.env.MONGO_URI);
-// Ensure unique indexes exist before any transaction runs on Atlas
-await Promise.all([Vehicle.init(), Lesson.init(), Slot.init(), Learner.init()]);
+// Ensure unique/partial indexes match schemas before any transaction runs on Atlas
+await Promise.all([Vehicle.init(), Lesson.init(), Learner.init(), Block.init()]);
+await Slot.syncIndexes();
 
 app.listen(process.env.PORT || 5000, () => console.log('Server running'));

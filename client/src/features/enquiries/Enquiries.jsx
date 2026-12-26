@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../../api/axios';
+import ConfirmModal from '../../components/ConfirmModal';
+import { useToast } from '../../components/Toast';
 
 const COURSES = {
   'two-wheeler': 'Two-Wheeler',
@@ -9,7 +11,7 @@ const COURSES = {
 };
 
 const BADGE = {
-  new: 'bg-eggplant-50 text-eggplant-700 ring-1 ring-eggplant-200',
+  new: 'bg-navy-50 text-navy-700 ring-1 ring-navy-200',
   trial: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
   enrolled: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200',
   lost: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
@@ -26,38 +28,40 @@ const EMPTY = {
 };
 
 export default function Enquiries({ onChanged }) {
+  const { showToast } = useToast();
   const [list, setList] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [search, setSearch] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(null);
 
-  const fail = (err) =>
-    setError(
-      err.response?.data?.message ||
-        (err.response ? `Request failed (${err.response.status})` : 'Cannot reach the server')
-    );
+  const fail = useCallback(
+    (err) =>
+      showToast(
+        err.response?.data?.message ||
+          (err.response ? `Request failed (${err.response.status})` : 'Cannot reach the server'),
+        'error'
+      ),
+    [showToast]
+  );
 
-  const load = () => api.get('/enquiries').then((res) => setList(res.data)).catch(fail);
+  const load = useCallback(
+    () => api.get('/enquiries').then((res) => setList(res.data)).catch(fail),
+    [fail]
+  );
+
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   const set = (key, value) => setForm({ ...form, [key]: value });
 
-  const flash = (msg) => {
-    setNotice(msg);
-    setTimeout(() => setNotice(''), 3000);
-  };
-
   const add = async (e) => {
     e.preventDefault();
-    setError('');
     try {
       const trialAt = form.trialAt && new Date(form.trialAt).toISOString();
       await api.post('/enquiries', { ...form, trialAt });
       setForm(EMPTY);
-      flash('Enquiry added.');
+      showToast('Enquiry added.');
       load();
     } catch (err) {
       fail(err);
@@ -65,10 +69,9 @@ export default function Enquiries({ onChanged }) {
   };
 
   const enrol = async (id) => {
-    setError('');
     try {
       await api.post(`/enquiries/${id}/enrol`);
-      flash('Learner enrolled! Ready to book lessons.');
+      showToast('Learner enrolled! Ready to book lessons.');
       load();
       onChanged?.();
     } catch (err) {
@@ -77,22 +80,21 @@ export default function Enquiries({ onChanged }) {
   };
 
   const updateStatus = async (id, status) => {
-    setError('');
     try {
       await api.patch(`/enquiries/${id}`, { status });
-      flash(`Status updated to ${status}.`);
+      showToast(`Status updated to ${status}.`);
       load();
     } catch (err) {
       fail(err);
     }
   };
 
-  const remove = async (id, name) => {
-    if (!window.confirm(`Delete enquiry for ${name}?`)) return;
-    setError('');
+  const executeDelete = async () => {
+    if (!confirmDelete) return;
     try {
-      await api.delete(`/enquiries/${id}`);
-      flash('Enquiry deleted.');
+      await api.delete(`/enquiries/${confirmDelete._id}`);
+      showToast(`Deleted enquiry for ${confirmDelete.name}.`);
+      setConfirmDelete(null);
       load();
     } catch (err) {
       fail(err);
@@ -113,27 +115,16 @@ export default function Enquiries({ onChanged }) {
           ['On trial', count('trial')],
           ['Enrolled', count('enrolled')],
         ].map(([label, value]) => (
-          <div key={label} className="card border-t-4 border-t-eggplant-700 hover:-translate-y-0.5">
+          <div key={label} className="card border-t-4 border-t-navy-700 hover:-translate-y-0.5">
             <p className="text-sm font-medium text-slate-500">{label}</p>
-            <p className="mt-1 text-3xl font-extrabold text-eggplant-900">{value}</p>
+            <p className="mt-1 text-3xl font-extrabold text-navy-900">{value}</p>
           </div>
         ))}
       </div>
 
-      {error && (
-        <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800">
-          {notice}
-        </p>
-      )}
-
       <div className="grid items-start gap-6 lg:grid-cols-[340px_1fr]">
         <form onSubmit={add} className="card space-y-3">
-          <h2 className="text-lg font-bold text-eggplant-900">New enquiry</h2>
+          <h2 className="text-lg font-bold text-navy-900">New enquiry</h2>
           <input
             required
             className="input"
@@ -181,7 +172,7 @@ export default function Enquiries({ onChanged }) {
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
-              className="accent-eggplant-700"
+              className="accent-navy-700"
               checked={form.hasLearnerLicence}
               onChange={(e) => set('hasLearnerLicence', e.target.checked)}
             />
@@ -190,9 +181,9 @@ export default function Enquiries({ onChanged }) {
           <button className="btn w-full">Add enquiry</button>
         </form>
 
-        <div className="card">
+        <div className="card space-y-4">
           <input
-            className="input mb-2"
+            className="input"
             placeholder="Search name, phone, or area"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -200,20 +191,21 @@ export default function Enquiries({ onChanged }) {
           {shown.length === 0 && (
             <p className="py-8 text-center text-slate-500">No enquiries found.</p>
           )}
-          <ul className="divide-y divide-eggplant-50">
+          <ul className="space-y-3">
             {shown.map((x) => (
               <li
                 key={x._id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-2 py-4 transition hover:bg-eggplant-50/60"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-navy-100 border-l-4 border-l-navy-600 bg-white p-4 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-navy-300 hover:shadow-md"
               >
                 <div>
-                  <p className="font-semibold text-eggplant-900">{x.name}</p>
+                  <p className="font-semibold text-navy-900">{x.name}</p>
                   <p className="text-sm text-slate-500">
                     {x.phone} · {COURSES[x.course]}
                     {x.pickupAddress && ` · ${x.pickupAddress}`}
                   </p>
+                  {x.email && <p className="text-xs text-slate-400">{x.email}</p>}
                   {x.trialAt && (
-                    <p className="mt-0.5 text-xs text-eggplant-700">
+                    <p className="mt-0.5 text-xs font-medium text-navy-700">
                       Trial: {new Date(x.trialAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                     </p>
                   )}
@@ -229,7 +221,7 @@ export default function Enquiries({ onChanged }) {
                         aria-label={`Status for ${x.name}`}
                         value={x.status}
                         onChange={(e) => updateStatus(x._id, e.target.value)}
-                        className="cursor-pointer rounded-full border border-eggplant-200 bg-white px-2.5 py-1 text-xs font-semibold capitalize text-eggplant-800 outline-none transition hover:border-eggplant-500"
+                        className="cursor-pointer rounded-full border border-navy-200 bg-white px-2.5 py-1 text-xs font-semibold capitalize text-navy-800 outline-none transition hover:border-navy-500"
                       >
                         <option value="new">new</option>
                         <option value="trial">trial</option>
@@ -239,7 +231,7 @@ export default function Enquiries({ onChanged }) {
                         Enrol
                       </button>
                       <button
-                        onClick={() => remove(x._id, x.name)}
+                        onClick={() => setConfirmDelete(x)}
                         className="cursor-pointer rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 hover:text-red-700"
                       >
                         Delete
@@ -252,6 +244,17 @@ export default function Enquiries({ onChanged }) {
           </ul>
         </div>
       </div>
+
+      <ConfirmModal
+        open={!!confirmDelete}
+        title="Delete enquiry?"
+        message={`This will permanently remove the enquiry for ${confirmDelete?.name}.`}
+        confirmLabel="Delete enquiry"
+        cancelLabel="Keep"
+        danger
+        onConfirm={executeDelete}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   );
 }

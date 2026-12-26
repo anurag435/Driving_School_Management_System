@@ -14,6 +14,10 @@ import {
   listUnlinkedUsers,
   linkLearnerUser,
   toggleLearnerFee,
+  updateLearnerRto,
+  listBlocks,
+  createBlock,
+  deleteBlock,
 } from '../controllers/lessonController.js';
 
 const router = Router();
@@ -24,9 +28,13 @@ router.get('/availability', getAvailability);
 router.get('/vehicles', allow('owner', 'office'), listVehicles);
 router.post('/vehicles', allow('owner', 'office'), createVehicle);
 router.patch('/vehicles/:id', allow('owner', 'office'), toggleVehicle);
+router.get('/blocks', allow('owner', 'office', 'instructor'), listBlocks);
+router.post('/blocks', allow('owner', 'office'), createBlock);
+router.delete('/blocks/:id', allow('owner', 'office'), deleteBlock);
 router.get('/unlinked-users', allow('owner', 'office'), listUnlinkedUsers);
 router.patch('/learners/:id/link-user', allow('owner', 'office'), linkLearnerUser);
 router.patch('/learners/:id/fee', allow('owner', 'office'), toggleLearnerFee);
+router.patch('/learners/:id/rto', allow('owner', 'office'), updateLearnerRto);
 router.get('/', listLessons);
 router.post('/', allow('owner', 'office', 'learner'), bookLesson);
 router.patch('/:id/move', allow('owner', 'office', 'learner'), moveLesson);

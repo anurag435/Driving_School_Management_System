@@ -1,15 +1,33 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
+import ConfirmModal from '../../components/ConfirmModal';
+import { useToast } from '../../components/Toast';
+import TimelineGrid from './TimelineGrid';
+import {
+  CalendarIcon,
+  CopyIcon,
+  ListIcon,
+  PrinterIcon,
+  ShieldIcon,
+} from '../../components/Icons';
 
 const STATUS_BADGE = {
-  booked: 'bg-eggplant-100 text-eggplant-800 ring-1 ring-eggplant-200',
+  booked: 'bg-navy-100 text-navy-800 ring-1 ring-navy-200',
   completed: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200',
   cancelled: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
 };
 
+const CARD_ACCENT = {
+  booked: 'border-navy-200 border-l-navy-700 bg-white',
+  completed: 'border-emerald-200 border-l-emerald-600 bg-emerald-50/20',
+  cancelled: 'border-slate-200 border-l-slate-400 bg-slate-50/40',
+  lateCancelled: 'border-amber-200 border-l-amber-500 bg-amber-50/25',
+};
+
 const REASON_TEXT = {
   past: 'Past time',
+  maintenance_or_leave: 'Blocked (service / leave)',
   instructor_busy: 'Instructor busy',
   vehicle_busy: 'Vehicle busy',
   instructor_and_vehicle_busy: 'Both busy',
@@ -47,7 +65,11 @@ function SlotGrid({ slots, selectedStart, onSelect, loading }) {
     return <p className="py-6 text-center text-sm text-slate-500">Checking 15-min slots...</p>;
   }
   if (slots.length === 0) {
-    return <p className="py-6 text-center text-sm text-slate-500">Pick a date, vehicle, and instructor.</p>;
+    return (
+      <p className="py-6 text-center text-sm text-slate-500">
+        Pick a date, vehicle, and instructor.
+      </p>
+    );
   }
   return (
     <div className="grid max-h-60 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
@@ -62,9 +84,11 @@ function SlotGrid({ slots, selectedStart, onSelect, loading }) {
             onClick={() => onSelect(s.startAt)}
             className={`cursor-pointer rounded-lg border px-2 py-2 text-xs font-semibold transition duration-150 ${
               active
-                ? 'border-eggplant-800 bg-eggplant-700 text-white shadow-sm'
+                ? 'border-navy-800 bg-navy-700 text-white shadow-sm'
                 : s.available
-                ? 'border-eggplant-200 bg-white text-eggplant-900 hover:-translate-y-0.5 hover:border-eggplant-500 hover:bg-eggplant-50 hover:shadow-sm'
+                ? 'border-navy-200 bg-white text-navy-900 hover:-translate-y-0.5 hover:border-navy-500 hover:bg-navy-50 hover:shadow-sm'
+                : s.reason === 'maintenance_or_leave'
+                ? 'cursor-not-allowed border-amber-200 bg-amber-50 text-amber-700 line-through'
                 : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400 line-through'
             }`}
           >
@@ -78,6 +102,7 @@ function SlotGrid({ slots, selectedStart, onSelect, loading }) {
 
 export default function LessonsView({ refreshKey = 0 }) {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const isStaff = ['owner', 'office'].includes(user.role);
   const isInstructor = user.role === 'instructor';
   const isLearner = user.role === 'learner';
@@ -85,10 +110,12 @@ export default function LessonsView({ refreshKey = 0 }) {
 
   const [meta, setMeta] = useState({ instructors: [], vehicles: [], learner: null, learners: [] });
   const [lessons, setLessons] = useState([]);
+  const [blocks, setBlocks] = useState([]);
+  const [viewMode, setViewMode] = useState('list');
+  const [timelineDate, setTimelineDate] = useState(tomorrowIstDate);
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterDate, setFilterDate] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [cancelTarget, setCancelTarget] = useState(null);
 
   // Booking form state
   const [learnerId, setLearnerId] = useState('');
@@ -112,26 +139,25 @@ export default function LessonsView({ refreshKey = 0 }) {
   const [moveSlotsLoading, setMoveSlotsLoading] = useState(false);
   const [moveBusy, setMoveBusy] = useState(false);
 
-  const fail = (err) =>
-    setError(
-      err.response?.data?.message ||
-        (err.response ? `Request failed (${err.response.status})` : 'Cannot reach the server')
-    );
-
-  const flash = (msg) => {
-    setNotice(msg);
-    setTimeout(() => setNotice(''), 4000);
-  };
+  const fail = useCallback(
+    (err) =>
+      showToast(
+        err.response?.data?.message ||
+          (err.response ? `Request failed (${err.response.status})` : 'Cannot reach the server'),
+        'error'
+      ),
+    [showToast]
+  );
 
   const loadAll = useCallback(async () => {
     try {
-      const [metaRes, lessonsRes] = await Promise.all([
-        api.get('/lessons/meta'),
-        api.get('/lessons'),
-      ]);
+      const reqs = [api.get('/lessons/meta'), api.get('/lessons')];
+      if (!isLearner) reqs.push(api.get('/lessons/blocks'));
+      const [metaRes, lessonsRes, blocksRes] = await Promise.all(reqs);
       const m = metaRes.data;
       setMeta(m);
       setLessons(lessonsRes.data);
+      if (blocksRes) setBlocks(blocksRes.data);
       setInstructorId((prev) => prev || m.instructors[0]?._id || '');
       if (isStaff) {
         setLearnerId((prev) => prev || m.learners[0]?._id || '');
@@ -139,7 +165,7 @@ export default function LessonsView({ refreshKey = 0 }) {
     } catch (err) {
       fail(err);
     }
-  }, [isStaff]);
+  }, [isStaff, isLearner, fail]);
 
   useEffect(() => {
     loadAll();
@@ -173,7 +199,7 @@ export default function LessonsView({ refreshKey = 0 }) {
     } finally {
       setSlotsLoading(false);
     }
-  }, [canBook, date, vehicleType, instructorId, vehicleId]);
+  }, [canBook, date, vehicleType, instructorId, vehicleId, fail]);
 
   useEffect(() => {
     loadAvailability();
@@ -202,12 +228,11 @@ export default function LessonsView({ refreshKey = 0 }) {
       .then((res) => setMoveSlots(res.data.slots))
       .catch(fail)
       .finally(() => setMoveSlotsLoading(false));
-  }, [moving, moveDate, moveVehicleId, moveInstructorId, meta.vehicles]);
+  }, [moving, moveDate, moveVehicleId, moveInstructorId, meta.vehicles, fail]);
 
   const book = async (e) => {
     e.preventDefault();
-    if (!selectedStart) return setError('Please select a 15-minute start slot first.');
-    setError('');
+    if (!selectedStart) return showToast('Please select a 15-minute start slot first.', 'warning');
     setBookingBusy(true);
     try {
       const payload = { instructorId, vehicleId, startAt: selectedStart, notes };
@@ -215,7 +240,7 @@ export default function LessonsView({ refreshKey = 0 }) {
       await api.post('/lessons', payload);
       setNotes('');
       setSelectedStart('');
-      flash('Lesson booked atomically with 15-min slot locks.');
+      showToast('Lesson booked atomically with 15-min slot locks.');
       await loadAll();
       await loadAvailability();
     } catch (err) {
@@ -240,7 +265,6 @@ export default function LessonsView({ refreshKey = 0 }) {
 
   const submitMove = async () => {
     if (!moving || !moveStart) return;
-    setError('');
     setMoveBusy(true);
     try {
       await api.patch(`/lessons/${moving._id}/move`, {
@@ -249,7 +273,7 @@ export default function LessonsView({ refreshKey = 0 }) {
         instructorId: moveInstructorId,
       });
       setMoving(null);
-      flash('Lesson moved successfully.');
+      showToast('Lesson moved successfully.');
       await loadAll();
       await loadAvailability();
     } catch (err) {
@@ -259,17 +283,12 @@ export default function LessonsView({ refreshKey = 0 }) {
     }
   };
 
-  const cancel = async (lesson) => {
-    const msLeft = new Date(lesson.startAt).getTime() - Date.now();
-    const under3h = msLeft < THREE_HOURS_MS;
-    const promptMsg = under3h
-      ? 'This lesson starts in UNDER 3 HOURS.\nCancelling now WILL STILL COUNT as 1 used lesson in your package.\n\nProceed with cancellation?'
-      : 'Cancel this lesson? Since it is more than 3 hours away, your lesson credit will be kept.';
-    if (!window.confirm(promptMsg)) return;
-    setError('');
+  const confirmCancel = async () => {
+    if (!cancelTarget) return;
     try {
-      const res = await api.post(`/lessons/${lesson._id}/cancel`);
-      flash(res.data.message);
+      const res = await api.post(`/lessons/${cancelTarget._id}/cancel`);
+      showToast(res.data.message, res.data.countedAsUsed ? 'warning' : 'success');
+      setCancelTarget(null);
       await loadAll();
       await loadAvailability();
     } catch (err) {
@@ -278,13 +297,22 @@ export default function LessonsView({ refreshKey = 0 }) {
   };
 
   const complete = async (lesson) => {
-    setError('');
     try {
       await api.post(`/lessons/${lesson._id}/complete`);
-      flash('Lesson marked as completed and credited.');
+      showToast('Lesson marked as completed and credited.');
       await loadAll();
     } catch (err) {
       fail(err);
+    }
+  };
+
+  const copyReminder = async (lesson) => {
+    const text = `Hi ${lesson.learner?.name}, reminder from FirstGear (Pune): your ${lesson.vehicleType} lesson (${lesson.durationMinutes} min) with ${lesson.instructor?.name} in ${lesson.vehicle?.name} (${lesson.vehicle?.registrationNo}) is on ${formatDateTimeIst(lesson.startAt)} – ${formatTimeIst(lesson.endAt)} IST. Pickup: ${lesson.learner?.pickupAddress || 'Pune'}. Free rescheduling anytime; cancelling under 3 hrs still counts as 1 lesson.`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('WhatsApp / SMS reminder copied to clipboard!');
+    } catch {
+      showToast('Could not copy automatically — please copy from browser.', 'warning');
     }
   };
 
@@ -311,73 +339,120 @@ export default function LessonsView({ refreshKey = 0 }) {
     ? Math.max(0, meta.learner.lessonsTotal - meta.learner.lessonsUsed - counts.booked)
     : null;
 
+  const learnerMinReq =
+    meta.learner?.course === 'two-wheeler'
+      ? 8
+      : meta.learner?.course === 'refresher'
+      ? 1
+      : 15;
+
+  const cancelTargetUnder3h =
+    cancelTarget && new Date(cancelTarget.startAt).getTime() - Date.now() < THREE_HOURS_MS;
+
   return (
     <div className="space-y-6">
       {/* Stats Strip */}
       <div className="grid gap-4 sm:grid-cols-4">
         {isLearner && meta.learner ? (
           <>
-            <div className="card border-t-4 border-t-eggplant-700 hover:-translate-y-0.5">
+            <div className="card border-t-4 border-t-navy-700 hover:-translate-y-0.5">
               <p className="text-sm font-medium text-slate-500">Package left</p>
-              <p className="mt-1 text-3xl font-extrabold text-eggplant-900">
+              <p className="mt-1 text-3xl font-extrabold text-navy-900">
                 {learnerRemaining}
                 <span className="ml-1 text-base font-medium text-slate-400">
                   / {meta.learner.lessonsTotal}
                 </span>
               </p>
             </div>
-            <div className="card border-t-4 border-t-eggplant-500 hover:-translate-y-0.5">
+            <div className="card border-t-4 border-t-navy-500 hover:-translate-y-0.5">
               <p className="text-sm font-medium text-slate-500">Booked</p>
-              <p className="mt-1 text-3xl font-extrabold text-eggplant-900">{counts.booked}</p>
+              <p className="mt-1 text-3xl font-extrabold text-navy-900">{counts.booked}</p>
             </div>
             <div className="card border-t-4 border-t-emerald-500 hover:-translate-y-0.5">
               <p className="text-sm font-medium text-slate-500">Completed / used</p>
-              <p className="mt-1 text-3xl font-extrabold text-eggplant-900">{meta.learner.lessonsUsed}</p>
+              <p className="mt-1 text-3xl font-extrabold text-navy-900">
+                {meta.learner.lessonsUsed}
+              </p>
             </div>
             <div className="card border-t-4 border-t-slate-400 hover:-translate-y-0.5">
               <p className="text-sm font-medium text-slate-500">Cancelled</p>
-              <p className="mt-1 text-3xl font-extrabold text-eggplant-900">{counts.cancelled}</p>
+              <p className="mt-1 text-3xl font-extrabold text-navy-900">{counts.cancelled}</p>
             </div>
           </>
         ) : (
           <>
             {[
-              ['Total lessons', lessons.length, 'border-t-eggplant-700'],
-              ['Upcoming booked', counts.booked, 'border-t-eggplant-500'],
+              ['Total lessons', lessons.length, 'border-t-navy-700'],
+              ['Upcoming booked', counts.booked, 'border-t-navy-500'],
               ['Completed', counts.completed, 'border-t-emerald-500'],
               ['Cancelled', counts.cancelled, 'border-t-slate-400'],
             ].map(([label, value, border]) => (
               <div key={label} className={`card border-t-4 ${border} hover:-translate-y-0.5`}>
                 <p className="text-sm font-medium text-slate-500">{label}</p>
-                <p className="mt-1 text-3xl font-extrabold text-eggplant-900">{value}</p>
+                <p className="mt-1 text-3xl font-extrabold text-navy-900">{value}</p>
               </div>
             ))}
           </>
         )}
       </div>
 
-      {error && (
-        <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800">
-          {notice}
-        </p>
+      {/* Learner RTO Readiness Progress Strip */}
+      {isLearner && meta.learner && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 !py-4">
+          <div className="flex items-center gap-2">
+            <ShieldIcon className="h-5 w-5 text-navy-700" />
+            <div>
+              <p className="text-sm font-bold text-navy-900">Pune RTO Licence Readiness</p>
+              <p className="text-xs text-slate-500">
+                Complete your milestones before applying for the permanent test.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                meta.learner.hasLearnerLicence
+                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                  : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+              }`}
+            >
+              {meta.learner.hasLearnerLicence ? '✓ LL Ready' : '○ LL Pending'}
+            </span>
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                meta.learner.lessonsUsed >= learnerMinReq
+                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                  : 'bg-navy-50 text-navy-700 ring-1 ring-navy-200'
+              }`}
+            >
+              {meta.learner.lessonsUsed >= learnerMinReq
+                ? `✓ ${learnerMinReq}+ Lessons Done`
+                : `${meta.learner.lessonsUsed}/${learnerMinReq} Lessons`}
+            </span>
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                meta.learner.mockTestPassed
+                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                  : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+              }`}
+            >
+              {meta.learner.mockTestPassed ? '✓ Mock Test Passed' : '○ Mock Test Pending'}
+            </span>
+          </div>
+        </div>
       )}
 
       {isLearner && !meta.learner && (
         <div className="card border-amber-200 bg-amber-50 text-sm text-amber-900">
-          Your account is not linked to an enrolled learner package yet. Please ask the office to enrol you, or use the quick <strong>Learner</strong> demo login to test booking immediately.
+          Your account is not linked to an enrolled learner package yet. Please ask the office to link your email under <strong>Fleet, Learners & RTO</strong>, or use the quick <strong>Learner</strong> demo login to test booking immediately.
         </div>
       )}
 
       <div className={`grid items-start gap-6 ${canBook ? 'lg:grid-cols-[410px_1fr]' : ''}`}>
         {canBook && (
-          <form onSubmit={book} className="card space-y-4">
+          <form onSubmit={book} className="no-print card space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-eggplant-900">Book a lesson</h2>
+              <h2 className="text-lg font-bold text-navy-900">Book a lesson</h2>
               <p className="text-xs text-slate-500">
                 6:00 AM – 8:00 PM IST · Car 45 min · Scooter 30 min · 15-min slot lock
               </p>
@@ -413,12 +488,16 @@ export default function LessonsView({ refreshKey = 0 }) {
                   onClick={() => setVehicleType(t)}
                   className={`cursor-pointer rounded-xl border px-3 py-2.5 text-left transition duration-200 ${
                     vehicleType === t
-                      ? 'border-eggplant-700 bg-eggplant-700 text-white shadow-sm'
-                      : 'border-eggplant-200 bg-white text-eggplant-900 hover:border-eggplant-500 hover:bg-eggplant-50'
+                      ? 'border-navy-700 bg-navy-700 text-white shadow-sm'
+                      : 'border-navy-200 bg-white text-navy-900 hover:border-navy-500 hover:bg-navy-50'
                   }`}
                 >
                   <p className="text-sm font-bold">{label}</p>
-                  <p className={`text-[11px] ${vehicleType === t ? 'text-eggplant-100' : 'text-slate-500'}`}>
+                  <p
+                    className={`text-[11px] ${
+                      vehicleType === t ? 'text-navy-100' : 'text-slate-500'
+                    }`}
+                  >
                     {sub}
                   </p>
                 </button>
@@ -507,148 +586,226 @@ export default function LessonsView({ refreshKey = 0 }) {
           </form>
         )}
 
-        {/* Lesson List */}
+        {/* Lessons List / Visual Timeline */}
         <div className="card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-eggplant-900">
+            <h2 className="text-lg font-bold text-navy-900">
               {isInstructor ? 'My assigned schedule' : isLearner ? 'My lessons' : 'All lessons'}
             </h2>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <input
-                type="date"
-                aria-label="Filter lessons by date"
-                className="rounded-lg border border-eggplant-200 bg-white px-2.5 py-1 text-xs text-eggplant-900 outline-none transition hover:border-eggplant-400 focus:border-eggplant-600"
-                value={filterDate}
-                onChange={(e) => setFilterDate(e.target.value)}
-              />
-              {filterDate && (
-                <button
-                  type="button"
-                  onClick={() => setFilterDate('')}
-                  className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-eggplant-50 hover:text-eggplant-800"
-                >
-                  Clear
-                </button>
+            <div className="no-print flex flex-wrap items-center gap-2">
+              {!isLearner && (
+                <div className="inline-flex rounded-lg border border-navy-200 bg-navy-50/50 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                      viewMode === 'list'
+                        ? 'bg-navy-700 text-white shadow-xs'
+                        : 'text-navy-800 hover:bg-navy-100'
+                    }`}
+                  >
+                    <ListIcon className="h-3.5 w-3.5" /> List
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('timeline')}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                      viewMode === 'timeline'
+                        ? 'bg-navy-700 text-white shadow-xs'
+                        : 'text-navy-800 hover:bg-navy-100'
+                    }`}
+                  >
+                    <CalendarIcon className="h-3.5 w-3.5" /> Timeline
+                  </button>
+                </div>
               )}
-              {['all', 'booked', 'completed', 'cancelled'].map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setFilterStatus(s)}
-                  className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold capitalize transition ${
-                    filterStatus === s
-                      ? 'bg-eggplant-700 text-white'
-                      : 'bg-eggplant-50 text-eggplant-800 hover:bg-eggplant-100'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn-outline inline-flex items-center gap-1.5 !px-3 !py-1 text-xs"
+              >
+                <PrinterIcon className="h-3.5 w-3.5" /> Print
+              </button>
             </div>
           </div>
 
-          {shownLessons.length === 0 && (
-            <p className="py-10 text-center text-sm text-slate-500">No lessons found for this filter.</p>
+          {viewMode === 'timeline' && !isLearner ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-semibold text-slate-600">Schedule date:</label>
+                <input
+                  type="date"
+                  className="rounded-lg border border-navy-200 bg-white px-2.5 py-1 text-xs text-navy-900 outline-none focus:border-navy-600"
+                  value={timelineDate}
+                  onChange={(e) => setTimelineDate(e.target.value)}
+                />
+              </div>
+              <TimelineGrid
+                date={timelineDate}
+                instructors={
+                  isInstructor
+                    ? meta.instructors.filter((i) => String(i._id) === String(user.id))
+                    : meta.instructors
+                }
+                lessons={lessons}
+                blocks={blocks}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="no-print flex flex-wrap items-center gap-1.5 border-b border-navy-100 pb-3">
+                <input
+                  type="date"
+                  aria-label="Filter lessons by date"
+                  className="rounded-lg border border-navy-200 bg-white px-2.5 py-1 text-xs text-navy-900 outline-none transition hover:border-navy-400 focus:border-navy-600"
+                  value={filterDate}
+                  onChange={(e) => setFilterDate(e.target.value)}
+                />
+                {filterDate && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterDate('')}
+                    className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-navy-50 hover:text-navy-800"
+                  >
+                    Clear
+                  </button>
+                )}
+                {['all', 'booked', 'completed', 'cancelled'].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setFilterStatus(s)}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold capitalize transition ${
+                      filterStatus === s
+                        ? 'bg-navy-700 text-white shadow-xs'
+                        : 'bg-navy-50 text-navy-800 hover:bg-navy-100'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+
+              {shownLessons.length === 0 && (
+                <p className="py-10 text-center text-sm text-slate-500">
+                  No lessons found for this filter.
+                </p>
+              )}
+
+              {/* Clearly separated bordered cards for every lesson */}
+              <ul className="space-y-3">
+                {shownLessons.map((lesson) => {
+                  const under3h =
+                    lesson.status === 'booked' &&
+                    new Date(lesson.startAt).getTime() - Date.now() < THREE_HOURS_MS;
+                  const accent = lesson.countedOnCancel
+                    ? CARD_ACCENT.lateCancelled
+                    : CARD_ACCENT[lesson.status];
+                  return (
+                    <li
+                      key={lesson._id}
+                      className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border border-l-4 p-4 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${accent}`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-bold text-navy-900">
+                            {formatDateTimeIst(lesson.startAt)} – {formatTimeIst(lesson.endAt)}
+                          </p>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${STATUS_BADGE[lesson.status]}`}
+                          >
+                            {lesson.status}
+                          </span>
+                          {lesson.countedOnCancel && (
+                            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                              Late cancel (counted)
+                            </span>
+                          )}
+                          {under3h && (
+                            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                              &lt; 3h left
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm text-slate-600">
+                          <span className="font-semibold capitalize text-navy-800">
+                            {lesson.vehicleType} ({lesson.durationMinutes} min)
+                          </span>
+                          {' · '}
+                          {lesson.vehicle?.name} ({lesson.vehicle?.registrationNo})
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Instructor:{' '}
+                          <strong className="text-slate-700">{lesson.instructor?.name}</strong>
+                          {' · '}
+                          Learner:{' '}
+                          <strong className="text-slate-700">{lesson.learner?.name}</strong>
+                          {lesson.learner?.pickupAddress ? ` · ${lesson.learner.pickupAddress}` : ''}
+                        </p>
+                        {lesson.notes && (
+                          <p className="text-xs italic text-navy-700">“{lesson.notes}”</p>
+                        )}
+                      </div>
+
+                      {lesson.status === 'booked' && (
+                        <div className="no-print flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => copyReminder(lesson)}
+                            title="Copy WhatsApp / SMS reminder"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-navy-700 transition hover:-translate-y-0.5 hover:bg-navy-50"
+                          >
+                            <CopyIcon className="h-3.5 w-3.5" /> Reminder
+                          </button>
+                          {(isStaff || isInstructor) && (
+                            <button
+                              onClick={() => complete(lesson)}
+                              className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:-translate-y-0.5 hover:bg-emerald-100 hover:shadow-sm"
+                            >
+                              Mark complete
+                            </button>
+                          )}
+                          {canBook && (
+                            <>
+                              <button
+                                onClick={() => openMove(lesson)}
+                                className="btn-outline !px-3 !py-1.5 text-xs"
+                              >
+                                Move
+                              </button>
+                              <button
+                                onClick={() => setCancelTarget(lesson)}
+                                className="cursor-pointer rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:-translate-y-0.5 hover:bg-red-50 hover:text-red-700"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
-
-          <ul className="divide-y divide-eggplant-50">
-            {shownLessons.map((lesson) => {
-              const under3h =
-                lesson.status === 'booked' &&
-                new Date(lesson.startAt).getTime() - Date.now() < THREE_HOURS_MS;
-              return (
-                <li
-                  key={lesson._id}
-                  className="flex flex-wrap items-start justify-between gap-3 rounded-xl px-2 py-4 transition hover:bg-eggplant-50/60"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-bold text-eggplant-900">
-                        {formatDateTimeIst(lesson.startAt)} – {formatTimeIst(lesson.endAt)}
-                      </p>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${STATUS_BADGE[lesson.status]}`}
-                      >
-                        {lesson.status}
-                      </span>
-                      {lesson.countedOnCancel && (
-                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                          Late cancel (counted)
-                        </span>
-                      )}
-                      {under3h && (
-                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                          &lt; 3h left
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm text-slate-600">
-                      <span className="capitalize font-medium text-eggplant-800">
-                        {lesson.vehicleType} ({lesson.durationMinutes} min)
-                      </span>
-                      {' · '}
-                      {lesson.vehicle?.name} ({lesson.vehicle?.registrationNo})
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Instructor: <strong className="text-slate-700">{lesson.instructor?.name}</strong>
-                      {' · '}
-                      Learner: <strong className="text-slate-700">{lesson.learner?.name}</strong>
-                      {lesson.learner?.pickupAddress ? ` · ${lesson.learner.pickupAddress}` : ''}
-                    </p>
-                    {lesson.notes && (
-                      <p className="text-xs italic text-eggplant-700">“{lesson.notes}”</p>
-                    )}
-                  </div>
-
-                  {lesson.status === 'booked' && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {(isStaff || isInstructor) && (
-                        <button
-                          onClick={() => complete(lesson)}
-                          className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:-translate-y-0.5 hover:bg-emerald-100 hover:shadow-sm"
-                        >
-                          Mark complete
-                        </button>
-                      )}
-                      {canBook && (
-                        <>
-                          <button
-                            onClick={() => openMove(lesson)}
-                            className="btn-outline !px-3 !py-1.5 text-xs"
-                          >
-                            Move
-                          </button>
-                          <button
-                            onClick={() => cancel(lesson)}
-                            className="cursor-pointer rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:-translate-y-0.5 hover:bg-red-50 hover:text-red-700"
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
         </div>
       </div>
 
       {/* Move / Reschedule Modal */}
       {moving && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-eggplant-950/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg space-y-4 rounded-2xl border border-eggplant-200 bg-white p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/55 p-4 backdrop-blur-xs">
+          <div className="animate-toast-in w-full max-w-lg space-y-4 rounded-2xl border border-navy-200 bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="text-lg font-bold text-eggplant-900">Move lesson</h3>
+                <h3 className="text-lg font-bold text-navy-900">Move lesson</h3>
                 <p className="text-xs text-slate-500">
                   Current: {formatDateTimeIst(moving.startAt)} · {moving.vehicle?.name}
                 </p>
               </div>
               <button
                 onClick={() => setMoving(null)}
-                className="cursor-pointer rounded-lg px-2 py-1 text-slate-500 transition hover:bg-eggplant-50 hover:text-eggplant-900"
+                className="cursor-pointer rounded-lg px-2 py-1 text-slate-500 transition hover:bg-navy-50 hover:text-navy-900"
               >
                 ✕
               </button>
@@ -701,7 +858,7 @@ export default function LessonsView({ refreshKey = 0 }) {
               loading={moveSlotsLoading}
             />
 
-            <div className="flex justify-end gap-2 border-t border-eggplant-100 pt-3">
+            <div className="flex justify-end gap-2 border-t border-navy-100 pt-3">
               <button onClick={() => setMoving(null)} className="btn-outline !py-2 text-sm">
                 Keep current
               </button>
@@ -716,6 +873,27 @@ export default function LessonsView({ refreshKey = 0 }) {
           </div>
         </div>
       )}
+
+      {/* Custom Cancel Confirmation Modal */}
+      <ConfirmModal
+        open={!!cancelTarget}
+        title="Cancel this lesson?"
+        message={
+          cancelTarget
+            ? `${formatDateTimeIst(cancelTarget.startAt)} · ${cancelTarget.vehicle?.name} with ${cancelTarget.instructor?.name}`
+            : ''
+        }
+        warning={
+          cancelTargetUnder3h
+            ? 'This lesson starts in UNDER 3 HOURS. Cancelling now WILL STILL COUNT as 1 used lesson in the package.'
+            : null
+        }
+        confirmLabel={cancelTargetUnder3h ? 'Cancel (counts as used)' : 'Cancel lesson'}
+        cancelLabel="Keep lesson"
+        danger
+        onConfirm={confirmCancel}
+        onCancel={() => setCancelTarget(null)}
+      />
     </div>
   );
 }

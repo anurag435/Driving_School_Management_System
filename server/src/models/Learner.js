@@ -13,6 +13,8 @@ const learnerSchema = new mongoose.Schema(
     lessonsTotal: Number,
     lessonsUsed: { type: Number, default: 0 },
     hasLearnerLicence: Boolean,
+    mockTestPassed: { type: Boolean, default: false },
+    permanentLicenceDate: Date,
     pickupAddress: String,
   },
   { timestamps: true }
