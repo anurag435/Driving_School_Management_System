@@ -16,7 +16,10 @@ export default function AuthPage({ mode }) {
     try {
       await signIn(mode, form);
     } catch (err) {
-      setError(err.response?.data?.message || 'Cannot reach the server');
+      setError(
+        err.response?.data?.message ||
+          (err.response ? `Request failed (${err.response.status})` : 'Cannot reach the server')
+      );
     }
   };
 
