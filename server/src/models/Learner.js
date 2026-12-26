@@ -1,0 +1,18 @@
+import mongoose from 'mongoose';
+
+const learnerSchema = new mongoose.Schema(
+  {
+    enquiry: { type: mongoose.Schema.Types.ObjectId, ref: 'Enquiry', unique: true },
+    name: String,
+    phone: String,
+    course: String,
+    fee: Number,
+    lessonsTotal: Number,
+    lessonsUsed: { type: Number, default: 0 },
+    hasLearnerLicence: Boolean,
+    pickupAddress: String,
+  },
+  { timestamps: true }
+);
+
+export default mongoose.model('Learner', learnerSchema);
