@@ -4,6 +4,7 @@ import Enquiries from '../enquiries/Enquiries';
 import LessonsView from '../lessons/LessonsView';
 import FleetAndLearners from '../fleet/FleetAndLearners';
 import { CalendarIcon, CarIcon, ClipboardIcon, UserIcon } from '../../components/Icons';
+import ThemeToggle from '../../components/ThemeToggle';
 
 const STAFF_TABS = [
   { id: 'lessons', label: 'Lessons & Booking', Icon: CalendarIcon },
@@ -35,7 +36,8 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle />
             <span className="hidden items-center gap-1.5 rounded-full border border-navy-200 bg-navy-50 px-3 py-1 text-xs font-semibold text-navy-800 sm:inline-flex">
               <UserIcon className="h-3.5 w-3.5 text-navy-600" />
               {user.name} · <span className="capitalize">{user.role}</span>

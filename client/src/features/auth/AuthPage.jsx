@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import ThemeToggle from '../../components/ThemeToggle';
 
 const QUICK_ROLES = [
   { role: 'owner', label: 'Owner', desc: 'Full access' },
@@ -88,7 +89,10 @@ export default function AuthPage({ mode }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-center bg-[#f8fafc] p-6">
+      <div className="relative flex items-center justify-center bg-[#f8fafc] p-6">
+        <div className="absolute top-4 right-4">
+          <ThemeToggle />
+        </div>
         <div className="w-full max-w-sm space-y-5 rounded-2xl border-2 border-navy-200 bg-white p-7 shadow-lg shadow-navy-900/10 ring-1 ring-navy-100/70 transition duration-200 hover:border-navy-400 hover:shadow-xl">
           <form onSubmit={submit} className="space-y-4">
             <div className="md:hidden">
