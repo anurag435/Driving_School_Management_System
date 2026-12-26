@@ -1,0 +1,419 @@
+import mongoose from 'mongoose';
+import User from '../models/User.js';
+import Vehicle from '../models/Vehicle.js';
+import Learner from '../models/Learner.js';
+import Lesson from '../models/Lesson.js';
+import Slot from '../models/Slot.js';
+import {
+  CANCEL_GRACE_MS,
+  DURATION_BY_TYPE,
+  SLOT_MINUTES,
+  SLOT_MS,
+  buildSlotDocs,
+  formatTimeIst,
+  httpError,
+  istDateRange,
+  parseAndValidateWindow,
+} from '../utils/bookingRules.js';
+
+const STAFF_ROLES = ['owner', 'office'];
+const isStaff = (user) => STAFF_ROLES.includes(user.role);
+
+const populateLesson = (query) =>
+  query
+    .populate('learner', 'name phone course lessonsTotal lessonsUsed pickupAddress')
+    .populate('instructor', 'name email')
+    .populate('vehicle', 'name type registrationNo transmission');
+
+async function resolveLearnerForWrite(user, learnerId) {
+  if (user.role === 'learner') {
+    const learner = await Learner.findOne({ user: user._id });
+    if (!learner) {
+      throw httpError(
+        404,
+        'No enrolled learner profile is linked to your account yet. Please contact the office.'
+      );
+    }
+    return learner;
+  }
+
+  if (isStaff(user)) {
+    if (!learnerId) throw httpError(400, 'learnerId is required');
+    const learner = await Learner.findById(learnerId);
+    if (!learner) throw httpError(404, 'Learner not found');
+    return learner;
+  }
+
+  throw httpError(403, 'Forbidden: only learners or office staff can book lessons');
+}
+
+async function ensureInstructorAndVehicle(instructorId, vehicleId) {
+  const [instructor, vehicle] = await Promise.all([
+    User.findOne({ _id: instructorId, role: 'instructor' }).select('name email'),
+    Vehicle.findOne({ _id: vehicleId, active: true }),
+  ]);
+  if (!instructor) throw httpError(404, 'Instructor not found');
+  if (!vehicle) throw httpError(404, 'Active vehicle not found');
+  return { instructor, vehicle };
+}
+
+function assertCanAccessLesson(user, lesson, learnerProfile) {
+  if (isStaff(user)) return;
+  if (user.role === 'learner') {
+    if (!learnerProfile || String(lesson.learner) !== String(learnerProfile._id)) {
+      throw httpError(403, 'You can only manage your own lessons');
+    }
+    return;
+  }
+  if (user.role === 'instructor' && String(lesson.instructor) === String(user._id)) {
+    return;
+  }
+  throw httpError(403, 'Forbidden: you do not have access to this lesson');
+}
+
+export async function getMeta(req, res) {
+  const [instructors, vehicles] = await Promise.all([
+    User.find({ role: 'instructor' }).select('name email').sort('name'),
+    Vehicle.find({ active: true }).sort('type name'),
+  ]);
+
+  let learner = null;
+  let learners = [];
+
+  if (req.user.role === 'learner') {
+    learner = await Learner.findOne({ user: req.user._id });
+  } else if (isStaff(req.user)) {
+    learners = await Learner.find().sort('-createdAt');
+  }
+
+  res.json({
+    instructors,
+    vehicles,
+    learner,
+    learners,
+    rules: {
+      openTime: '06:00',
+      closeTime: '20:00',
+      slotMinutes: SLOT_MINUTES,
+      durations: DURATION_BY_TYPE,
+      cancelGraceHours: 3,
+      timezone: 'Asia/Kolkata',
+    },
+  });
+}
+
+export async function getAvailability(req, res) {
+  const { date, vehicleType, instructorId, vehicleId, excludeLessonId } = req.query;
+  const durationMinutes = DURATION_BY_TYPE[vehicleType];
+  if (!durationMinutes) {
+    throw httpError(400, 'vehicleType query param must be car or scooter');
+  }
+
+  const { start: dayStart, end: dayEnd } = istDateRange(date);
+
+  const slotFilter = { startAt: { $gte: dayStart, $lt: dayEnd } };
+  if (excludeLessonId && mongoose.isValidObjectId(excludeLessonId)) {
+    slotFilter.lesson = { $ne: excludeLessonId };
+  }
+
+  const resourceOr = [];
+  if (instructorId) resourceOr.push({ instructor: instructorId });
+  if (vehicleId) resourceOr.push({ vehicle: vehicleId });
+  if (resourceOr.length > 0) slotFilter.$or = resourceOr;
+
+  const busySlots = resourceOr.length > 0 ? await Slot.find(slotFilter).select('startAt instructor vehicle') : [];
+  const busyByInstructor = new Set();
+  const busyByVehicle = new Set();
+
+  for (const s of busySlots) {
+    const t = s.startAt.getTime();
+    if (instructorId && String(s.instructor) === String(instructorId)) busyByInstructor.add(t);
+    if (vehicleId && String(s.vehicle) === String(vehicleId)) busyByVehicle.add(t);
+  }
+
+  const requiredSlots = durationMinutes / SLOT_MINUTES;
+  const now = Date.now();
+  const slots = [];
+
+  for (
+    let t = dayStart.getTime();
+    t + durationMinutes * 60 * 1000 <= dayEnd.getTime();
+    t += SLOT_MS
+  ) {
+    let instructorBusy = false;
+    let vehicleBusy = false;
+
+    for (let i = 0; i < requiredSlots; i++) {
+      const checkTime = t + i * SLOT_MS;
+      if (busyByInstructor.has(checkTime)) instructorBusy = true;
+      if (busyByVehicle.has(checkTime)) vehicleBusy = true;
+    }
+
+    const startDate = new Date(t);
+    const isPast = t < now;
+    let reason = null;
+    if (isPast) reason = 'past';
+    else if (instructorBusy && vehicleBusy) reason = 'instructor_and_vehicle_busy';
+    else if (instructorBusy) reason = 'instructor_busy';
+    else if (vehicleBusy) reason = 'vehicle_busy';
+
+    slots.push({
+      startAt: startDate.toISOString(),
+      endAt: new Date(t + durationMinutes * 60 * 1000).toISOString(),
+      label: formatTimeIst(startDate),
+      available: !reason,
+      reason,
+    });
+  }
+
+  res.json({ date, vehicleType, durationMinutes, slots });
+}
+
+export async function listLessons(req, res) {
+  const filter = {};
+
+  if (req.user.role === 'learner') {
+    const learner = await Learner.findOne({ user: req.user._id });
+    if (!learner) return res.json([]);
+    filter.learner = learner._id;
+  } else if (req.user.role === 'instructor') {
+    filter.instructor = req.user._id;
+  } else if (isStaff(req.user)) {
+    if (req.query.learnerId) filter.learner = req.query.learnerId;
+    if (req.query.instructorId) filter.instructor = req.query.instructorId;
+    if (req.query.vehicleId) filter.vehicle = req.query.vehicleId;
+  }
+
+  if (req.query.status) filter.status = req.query.status;
+  if (req.query.date) {
+    const { start, end } = istDateRange(req.query.date);
+    filter.startAt = { $gte: start, $lt: end };
+  }
+
+  const lessons = await populateLesson(Lesson.find(filter).sort('startAt'));
+  res.json(lessons);
+}
+
+export async function bookLesson(req, res) {
+  const { learnerId, instructorId, vehicleId, startAt: startAtInput, notes } = req.body ?? {};
+  if (!instructorId || !vehicleId || !startAtInput) {
+    throw httpError(400, 'instructorId, vehicleId, and startAt are required');
+  }
+
+  const learner = await resolveLearnerForWrite(req.user, learnerId);
+  const { vehicle } = await ensureInstructorAndVehicle(instructorId, vehicleId);
+  const { startAt, endAt, durationMinutes } = parseAndValidateWindow(startAtInput, vehicle.type);
+
+  const session = await mongoose.startSession();
+  let createdId;
+
+  try {
+    await session.withTransaction(async () => {
+      const bookedCount = await Lesson.countDocuments({
+        learner: learner._id,
+        status: 'booked',
+      }).session(session);
+
+      if (learner.lessonsUsed + bookedCount >= learner.lessonsTotal) {
+        throw httpError(
+          400,
+          `No lessons remaining (${learner.lessonsUsed} used, ${bookedCount} booked of ${learner.lessonsTotal})`
+        );
+      }
+
+      const [lesson] = await Lesson.create(
+        [
+          {
+            learner: learner._id,
+            instructor: instructorId,
+            vehicle: vehicle._id,
+            vehicleType: vehicle.type,
+            startAt,
+            endAt,
+            durationMinutes,
+            status: 'booked',
+            notes: notes?.trim() || undefined,
+          },
+        ],
+        { session }
+      );
+
+      const slotDocs = buildSlotDocs({
+        lessonId: lesson._id,
+        instructorId,
+        vehicleId: vehicle._id,
+        startAt,
+        durationMinutes,
+      });
+
+      await Slot.insertMany(slotDocs, { session });
+      createdId = lesson._id;
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      throw httpError(
+        409,
+        'That instructor or vehicle is already booked during this time slot. Please pick another time.'
+      );
+    }
+    throw err;
+  } finally {
+    await session.endSession();
+  }
+
+  const populated = await populateLesson(Lesson.findById(createdId));
+  res.status(201).json(populated);
+}
+
+export async function moveLesson(req, res) {
+  const { startAt: startAtInput, instructorId, vehicleId, notes } = req.body ?? {};
+  const learnerProfile =
+    req.user.role === 'learner' ? await Learner.findOne({ user: req.user._id }) : null;
+
+  const existing = await Lesson.findById(req.params.id);
+  if (!existing) throw httpError(404, 'Lesson not found');
+  assertCanAccessLesson(req.user, existing, learnerProfile);
+  if (req.user.role === 'instructor') {
+    throw httpError(403, 'Instructors cannot reschedule lessons');
+  }
+  if (existing.status !== 'booked') {
+    throw httpError(400, `Cannot move a ${existing.status} lesson`);
+  }
+
+  const nextInstructorId = instructorId || existing.instructor;
+  const nextVehicleId = vehicleId || existing.vehicle;
+  const nextStartInput = startAtInput || existing.startAt;
+
+  const { vehicle } = await ensureInstructorAndVehicle(nextInstructorId, nextVehicleId);
+  const { startAt, endAt, durationMinutes } = parseAndValidateWindow(nextStartInput, vehicle.type);
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const lesson = await Lesson.findById(req.params.id).session(session);
+      if (!lesson || lesson.status !== 'booked') {
+        throw httpError(400, 'Lesson is no longer active');
+      }
+
+      // Free the old 15-min slots first so overlapping reschedules of the same lesson succeed
+      await Slot.deleteMany({ lesson: lesson._id }, { session });
+
+      lesson.instructor = nextInstructorId;
+      lesson.vehicle = vehicle._id;
+      lesson.vehicleType = vehicle.type;
+      lesson.startAt = startAt;
+      lesson.endAt = endAt;
+      lesson.durationMinutes = durationMinutes;
+      if (notes !== undefined) lesson.notes = notes?.trim() || undefined;
+      await lesson.save({ session });
+
+      const newSlots = buildSlotDocs({
+        lessonId: lesson._id,
+        instructorId: nextInstructorId,
+        vehicleId: vehicle._id,
+        startAt,
+        durationMinutes,
+      });
+      await Slot.insertMany(newSlots, { session });
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      throw httpError(
+        409,
+        'Cannot move lesson: instructor or vehicle is already booked at the new time.'
+      );
+    }
+    throw err;
+  } finally {
+    await session.endSession();
+  }
+
+  const populated = await populateLesson(Lesson.findById(req.params.id));
+  res.json(populated);
+}
+
+export async function cancelLesson(req, res) {
+  const learnerProfile =
+    req.user.role === 'learner' ? await Learner.findOne({ user: req.user._id }) : null;
+
+  const existing = await Lesson.findById(req.params.id);
+  if (!existing) throw httpError(404, 'Lesson not found');
+  assertCanAccessLesson(req.user, existing, learnerProfile);
+  if (req.user.role === 'instructor') {
+    throw httpError(403, 'Instructors cannot cancel lessons');
+  }
+  if (existing.status !== 'booked') {
+    throw httpError(400, `Lesson is already ${existing.status}`);
+  }
+
+  const now = new Date();
+  const isLateCancel = existing.startAt.getTime() - now.getTime() < CANCEL_GRACE_MS;
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const lesson = await Lesson.findById(req.params.id).session(session);
+      if (!lesson || lesson.status !== 'booked') {
+        throw httpError(400, 'Lesson is no longer booked');
+      }
+
+      await Slot.deleteMany({ lesson: lesson._id }, { session });
+
+      lesson.status = 'cancelled';
+      lesson.cancelledAt = now;
+      lesson.countedOnCancel = isLateCancel;
+      await lesson.save({ session });
+
+      if (isLateCancel) {
+        await Learner.findByIdAndUpdate(
+          lesson.learner,
+          { $inc: { lessonsUsed: 1 } },
+          { session }
+        );
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  const populated = await populateLesson(Lesson.findById(req.params.id));
+  res.json({
+    lesson: populated,
+    countedAsUsed: isLateCancel,
+    message: isLateCancel
+      ? 'Lesson cancelled within 3 hours — it still counts toward your package.'
+      : 'Lesson cancelled with free rescheduling credit retained.',
+  });
+}
+
+export async function completeLesson(req, res) {
+  const existing = await Lesson.findById(req.params.id);
+  if (!existing) throw httpError(404, 'Lesson not found');
+  assertCanAccessLesson(req.user, existing, null);
+  if (existing.status !== 'booked') {
+    throw httpError(400, `Cannot complete a ${existing.status} lesson`);
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const lesson = await Lesson.findById(req.params.id).session(session);
+      if (!lesson || lesson.status !== 'booked') {
+        throw httpError(400, 'Lesson is no longer booked');
+      }
+      lesson.status = 'completed';
+      await lesson.save({ session });
+
+      await Learner.findByIdAndUpdate(
+        lesson.learner,
+        { $inc: { lessonsUsed: 1 } },
+        { session }
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  const populated = await populateLesson(Lesson.findById(req.params.id));
+  res.json(populated);
+}
