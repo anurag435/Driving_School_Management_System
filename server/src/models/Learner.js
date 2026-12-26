@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 const learnerSchema = new mongoose.Schema(
   {
     enquiry: { type: mongoose.Schema.Types.ObjectId, ref: 'Enquiry', unique: true },
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', unique: true, sparse: true },
+    email: { type: String, lowercase: true, trim: true },
     name: String,
     phone: String,
     course: String,
