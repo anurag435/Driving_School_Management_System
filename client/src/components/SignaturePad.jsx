@@ -6,6 +6,7 @@ export default function SignaturePad({ initialValue, onSave, label = 'Digital Si
   const [hasStroke, setHasStroke] = useState(false);
   const [editing, setEditing] = useState(!initialValue);
 
+  
   useEffect(() => {
     if (!editing || !canvasRef.current) return;
     const canvas = canvasRef.current;
